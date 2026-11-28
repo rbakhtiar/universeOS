@@ -1,44 +1,105 @@
-CXX      = x86_64-elf-g++
-NASM     = nasm
-LD       = x86_64-elf-g++
 
-BUILD    = build
-KERNEL   = $(BUILD)/kernel.elf
+CXX := clang++
+NASM := nasm
+HOST_CC := cc
 
-CXXFLAGS = -std=c++20 \
-           -ffreestanding \
-           -fno-exceptions \
-           -fno-rtti \
-           -fno-stack-protector \
-           -fno-pic \
-           -mno-red-zone \
-           -mcmodel=kernel \
-           -mno-mmx \
-           -mno-sse \
-           -mno-sse2 \
-           -Wall -Wextra \
-           -O2
+BUILD := build
+INCLUDE := $(BUILD)/include
+ISO_ROOT := $(BUILD)/iso_root
 
-LDFLAGS  = -T kernel/linker.ld \
-           -nostdlib \
-           -static \
-           -z max-page-size=0x1000
+KERNEL := $(BUILD)/kernel.elf
+ISO := $(BUILD)/universeOS.iso
 
-all: $(KERNEL)
+LIMINE_DIR := limine-binary
+LIMINE_TARBALL := limine-binary.tar.gz
+
+CXXFLAGS := \
+    --target=x86_64-unknown-none-elf \
+    -std=c++20 \
+    -ffreestanding \
+    -fno-exceptions \
+    -fno-rtti \
+    -fno-stack-protector \
+    -fno-pic \
+    -mno-red-zone \
+    -mcmodel=kernel \
+    -mno-mmx \
+    -mno-sse \
+    -mno-sse2 \
+    -Wall -Wextra \
+    -O2 \
+    -I$(INCLUDE)
+
+LDFLAGS := \
+    --target=x86_64-unknown-none-elf \
+    -fuse-ld=lld \
+    -nostdlib \
+    -static \
+    -Wl,-T,kernel/linker.ld \
+    -Wl,-z,max-page-size=0x1000 \
+    -Wl,--build-id=none
+
+.PHONY: all iso clean distclean
+
+all: iso
+
+iso: $(ISO)
 
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(BUILD)/kernel.o: kernel/kernel.cpp | $(BUILD)
+$(INCLUDE)/limine.h: | $(BUILD)
+	mkdir -p $(INCLUDE)
+	curl -fL https://raw.githubusercontent.com/Limine-Bootloader/limine-protocol/trunk/include/limine.h -o $@
+
+$(BUILD)/kernel.o: kernel/kernel.cpp $(INCLUDE)/limine.h
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 $(BUILD)/arch.o: kernel/arch.asm | $(BUILD)
 	$(NASM) -f elf64 $< -o $@
 
 $(KERNEL): $(BUILD)/kernel.o $(BUILD)/arch.o
-	$(LD) $(LDFLAGS) $^ -o $@
+	$(CXX) $(LDFLAGS) $^ -o $@
+
+$(LIMINE_TARBALL):
+	curl -fL https://github.com/Limine-Bootloader/Limine/releases/latest/download/limine-binary.tar.gz -o $@
+
+$(LIMINE_DIR)/limine: $(LIMINE_TARBALL)
+	rm -rf $(LIMINE_DIR)
+	tar -xf $(LIMINE_TARBALL)
+	$(MAKE) -C $(LIMINE_DIR) CC=$(HOST_CC)
+
+$(ISO): $(KERNEL) $(LIMINE_DIR)/limine
+	rm -rf $(ISO_ROOT)
+	mkdir -p $(ISO_ROOT)/boot/limine
+	mkdir -p $(ISO_ROOT)/EFI/BOOT
+
+	cp $(KERNEL) $(ISO_ROOT)/boot/kernel.elf
+	cp boot/limine.conf $(ISO_ROOT)/boot/limine/limine.conf
+
+	cp $(LIMINE_DIR)/limine-bios.sys $(ISO_ROOT)/boot/limine/
+	cp $(LIMINE_DIR)/limine-bios-cd.bin $(ISO_ROOT)/boot/limine/
+	cp $(LIMINE_DIR)/limine-uefi-cd.bin $(ISO_ROOT)/boot/limine/
+
+	cp $(LIMINE_DIR)/BOOTX64.EFI $(ISO_ROOT)/EFI/BOOT/
+
+	xorriso -as mkisofs \
+	    -R -r -J \
+	    -b boot/limine/limine-bios-cd.bin \
+	    -no-emul-boot \
+	    -boot-load-size 4 \
+	    -boot-info-table \
+	    --efi-boot boot/limine/limine-uefi-cd.bin \
+	    -efi-boot-part \
+	    --efi-boot-image \
+	    --protective-msdos-label \
+	    $(ISO_ROOT) \
+	    -o $(ISO)
+
+	$(LIMINE_DIR)/limine bios-install $(ISO)
 
 clean:
-	rm -rf $(BUILD)
+	rm -rf $(BUILD) *.iso
 
-.PHONY: all clean
+distclean: clean
+	rm -rf $(LIMINE_DIR) $(LIMINE_TARBALL)
