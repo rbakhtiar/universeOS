@@ -1,0 +1,7 @@
+
+org.universe.terminal|Terminal|0.1.0|core
+org.universe.settings|Settings|0.1.0|core
+org.universe.files|Files|0.1.0|core
+org.universe.browser|Browser|0.1.0|system
+org.universe.store|Universe Store|0.1.0|system
+org.universe.editor|Code Editor|0.1.0|developer
