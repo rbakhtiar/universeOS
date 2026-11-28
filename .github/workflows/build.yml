@@ -1,5 +1,5 @@
 
-name: universeOS Build
+name: universeOS ISO Build
 
 on:
   push:
@@ -13,24 +13,32 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout universeOS
         uses: actions/checkout@v4
 
-      - name: Install build tools
+      - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld nasm make ruby
+          sudo apt-get install -y \
+            clang \
+            lld \
+            nasm \
+            make \
+            curl \
+            xorriso \
+            ruby
 
-      - name: Validate packages
+      - name: Validate package catalog
         run: ruby tools/build.rb
 
-      - name: Compile kernel
+      - name: Build bootable ISO
         run: |
           make clean
-          make CXX="clang++ --target=x86_64-unknown-none-elf" LD="ld.lld"
+          make all
 
-      - name: Upload kernel
+      - name: Upload universeOS ISO
         uses: actions/upload-artifact@v4
         with:
-          name: universeOS-kernel
-          path: build/kernel.elf
+          name: universeOS-Genesis-0.1
+          path: build/universeOS.iso
+          if-no-files-found: error
