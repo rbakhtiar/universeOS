@@ -1,0 +1,14 @@
+
+{
+  "name": "universeOS",
+  "version": "0.1.0",
+  "architecture": "x86_64",
+  "theme": "Emerald Glass",
+  "desktop": "Universe Desktop",
+  "kernel": "Universe Kernel",
+  "package_format": ".upkg",
+  "boot_mode": "UEFI",
+  "window_style": "Glass",
+  "dock_enabled": true,
+  "animations_enabled": true
+}
