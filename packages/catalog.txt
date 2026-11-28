@@ -1,0 +1,9 @@
+
+# universeOS package catalog
+files|Universe File Manager|1.0
+terminal|Universe Terminal|1.0
+settings|System Settings|1.0
+monitor|System Monitor|1.0
+store|Universe App Store|1.0
+browser|Universe Browser|1.0
+calculator|Universe Calculator|1.0
