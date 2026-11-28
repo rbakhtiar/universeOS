@@ -1,0 +1,90 @@
+
+name: universeOS Build System
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+
+  build:
+    name: Build universeOS
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout universeOS
+        uses: actions/checkout@v4
+
+      - name: Install kernel dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            clang \
+            lld \
+            git \
+            curl \
+            xorriso \
+            mtools \
+            gdisk \
+            ruby-full \
+            sbcl
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build kernel and ISO
+        run: make all TOOLCHAIN=llvm
+
+      - name: Validate development tools
+        run: |
+          bash -n scripts/check-env.sh
+          ruby -c tools/release/manifest.rb
+
+          mkdir -p build/java
+
+          javac -d build/java \
+            tools/PackageIndex/PackageIndex.java
+
+          java -cp build/java PackageIndex \
+            packages/index.psv
+
+          dotnet run \
+            --project tools/UniverseSettings \
+            -- config/universe.json
+
+          sbcl --script userland/lisp/universe.lisp
+
+      - name: Package ISO
+        run: |
+          mkdir -p dist
+
+          ISO=$(find . -maxdepth 1 \
+            -type f -name '*.iso' -print -quit)
+
+          test -n "$ISO"
+
+          cp "$ISO" dist/UniverseOS.iso
+
+          ruby tools/release/manifest.rb \
+            dist/UniverseOS.iso
+
+      - name: Upload universeOS
+        uses: actions/upload-artifact@v4
+        with:
+          name: universeOS-0.1.0
+          path: dist/
