@@ -1,5 +1,6 @@
 
 CXX := clang++
+CC := clang
 NASM := nasm
 HOST_CC := cc
 
@@ -13,12 +14,11 @@ ISO := $(BUILD)/universeOS.iso
 LIMINE_DIR := limine-binary
 LIMINE_TARBALL := limine-binary.tar.gz
 
-CXXFLAGS := \
-    --target=x86_64-unknown-none-elf \
-    -std=c++20 \
+TARGET := --target=x86_64-unknown-none-elf
+
+COMMON_FLAGS := \
+    $(TARGET) \
     -ffreestanding \
-    -fno-exceptions \
-    -fno-rtti \
     -fno-stack-protector \
     -fno-pic \
     -mno-red-zone \
@@ -30,14 +30,31 @@ CXXFLAGS := \
     -O2 \
     -I$(INCLUDE)
 
+CXXFLAGS := $(COMMON_FLAGS) \
+    -std=c++20 \
+    -fno-exceptions \
+    -fno-rtti
+
+CFLAGS := $(COMMON_FLAGS) \
+    -std=c11
+
 LDFLAGS := \
-    --target=x86_64-unknown-none-elf \
+    $(TARGET) \
     -fuse-ld=lld \
     -nostdlib \
     -static \
     -Wl,-T,kernel/linker.ld \
     -Wl,-z,max-page-size=0x1000 \
     -Wl,--build-id=none
+
+KERNEL_OBJECTS := \
+    $(BUILD)/kernel.o \
+    $(BUILD)/memory.o \
+    $(BUILD)/panic.o \
+    $(BUILD)/console.o \
+    $(BUILD)/interrupts.o \
+    $(BUILD)/runtime.o \
+    $(BUILD)/arch.o
 
 .PHONY: all iso clean distclean
 
@@ -55,10 +72,25 @@ $(INCLUDE)/limine.h: | $(BUILD)
 $(BUILD)/kernel.o: kernel/kernel.cpp $(INCLUDE)/limine.h
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
+$(BUILD)/memory.o: kernel/memory.c | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/panic.o: kernel/panic.c | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/console.o: kernel/console.cpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(BUILD)/interrupts.o: kernel/interrupts.cpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(BUILD)/runtime.o: system/runtime.cpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
 $(BUILD)/arch.o: kernel/arch.asm | $(BUILD)
 	$(NASM) -f elf64 $< -o $@
 
-$(KERNEL): $(BUILD)/kernel.o $(BUILD)/arch.o
+$(KERNEL): $(KERNEL_OBJECTS)
 	$(CXX) $(LDFLAGS) $^ -o $@
 
 $(LIMINE_TARBALL):
