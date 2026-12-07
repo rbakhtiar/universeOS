@@ -16,17 +16,18 @@ jobs:
       - name: Checkout UniverseOS
         uses: actions/checkout@v4
 
-      - name: Install build dependencies
+      - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
             build-essential \
-            g++ \
             gcc \
+            g++ \
             nasm \
             xorriso \
             mtools \
             curl \
+            git \
             make
 
       - name: Install Rust
@@ -34,11 +35,16 @@ jobs:
         with:
           targets: x86_64-unknown-none
 
-      - name: Install Limine
+      - name: Download Limine
         run: |
-          git clone https://github.com/limine-bootloader/limine.git \
+          git clone \
+            https://github.com/limine-bootloader/limine.git \
             --branch=v8.x-binary \
-            --depth=1 limine-binary
+            --depth=1 \
+            limine-binary
+
+      - name: Build Limine utility
+        run: |
           make -C limine-binary
 
       - name: Build UniverseOS
@@ -46,7 +52,12 @@ jobs:
           make clean
           make
 
-      - name: Upload universeOS ISO
+      - name: Verify ISO
+        run: |
+          test -f build/universeOS.iso
+          ls -lh build/universeOS.iso
+
+      - name: Upload UniverseOS ISO
         uses: actions/upload-artifact@v4
         with:
           name: universeOS-ISO
