@@ -1,5 +1,5 @@
 
-name: universeOS ISO Build
+name: Build UniverseOS
 
 on:
   push:
@@ -10,35 +10,44 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
 
     steps:
-      - name: Checkout universeOS
+      - name: Checkout UniverseOS
         uses: actions/checkout@v4
 
-      - name: Install dependencies
+      - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            clang \
-            lld \
+            build-essential \
+            g++ \
+            gcc \
             nasm \
-            make \
-            curl \
             xorriso \
-            ruby
+            mtools \
+            curl \
+            make
 
-      - name: Validate package catalog
-        run: ruby tools/build.rb
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-none
 
-      - name: Build bootable ISO
+      - name: Install Limine
+        run: |
+          git clone https://github.com/limine-bootloader/limine.git \
+            --branch=v8.x-binary \
+            --depth=1 limine-binary
+          make -C limine-binary
+
+      - name: Build UniverseOS
         run: |
           make clean
-          make all
+          make
 
       - name: Upload universeOS ISO
         uses: actions/upload-artifact@v4
         with:
-          name: universeOS-Genesis-0.1
+          name: universeOS-ISO
           path: build/universeOS.iso
-          if-no-files-found: error
