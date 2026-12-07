@@ -1,132 +1,98 @@
 
-CXX := clang++
-CC := clang
+CXX := x86_64-elf-g++
+CC := x86_64-elf-gcc
+LD := x86_64-elf-g++
 NASM := nasm
-HOST_CC := cc
+RUSTC := rustc
 
 BUILD := build
-INCLUDE := $(BUILD)/include
 ISO_ROOT := $(BUILD)/iso_root
 
 KERNEL := $(BUILD)/kernel.elf
 ISO := $(BUILD)/universeOS.iso
 
 LIMINE_DIR := limine-binary
-LIMINE_TARBALL := limine-binary.tar.gz
 
-TARGET := --target=x86_64-unknown-none-elf
+CPP_SRC := kernel/kernel.cpp
+ASM_SRC := kernel/arch.asm
+RUST_SRC := kernel/rust_core.rs
 
-COMMON_FLAGS := \
-	$(TARGET) \
+CPP_OBJ := $(BUILD)/kernel.o
+ASM_OBJ := $(BUILD)/arch.o
+RUST_OBJ := $(BUILD)/rust_core.o
+
+CXXFLAGS := \
+	-std=c++20 \
 	-ffreestanding \
+	-fno-exceptions \
+	-fno-rtti \
 	-fno-stack-protector \
 	-fno-pic \
+	-fno-pie \
 	-mno-red-zone \
 	-mcmodel=kernel \
 	-mno-mmx \
 	-mno-sse \
 	-mno-sse2 \
-	-Wall -Wextra \
-	-O2 \
-	-I$(INCLUDE)
+	-Wall \
+	-Wextra \
+	-O2
 
-CXXFLAGS := $(COMMON_FLAGS) \
-	-std=c++20 \
-	-fno-exceptions \
-	-fno-rtti \
-	-fno-builtin
-
-CFLAGS := $(COMMON_FLAGS) \
-	-std=c11 \
-	-fno-builtin
+RUSTFLAGS := \
+	--edition=2021 \
+	--crate-type=lib \
+	--emit=obj \
+	--target x86_64-unknown-none \
+	-C panic=abort \
+	-C opt-level=2
 
 LDFLAGS := \
-	$(TARGET) \
-	-fuse-ld=lld \
+	-T kernel/linker.ld \
 	-nostdlib \
 	-static \
-	-Wl,-T,kernel/linker.ld \
-	-Wl,-z,max-page-size=0x1000 \
-	-Wl,--build-id=none
+	-no-pie \
+	-Wl,-z,max-page-size=0x1000
 
-KERNEL_OBJECTS := \
-	$(BUILD)/kernel.o \
-	$(BUILD)/memory.o \
-	$(BUILD)/memory_ops.o \
-	$(BUILD)/panic.o \
-	$(BUILD)/console.o \
-	$(BUILD)/interrupts.o \
-	$(BUILD)/runtime.o \
-	$(BUILD)/arch.o
-
-.PHONY: all iso clean distclean
+.PHONY: all clean iso kernel
 
 all: iso
 
-iso: $(ISO)
+kernel: $(KERNEL)
 
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(INCLUDE)/limine.h: | $(BUILD)
-	mkdir -p $(INCLUDE)
-	curl -fL https://raw.githubusercontent.com/Limine-Bootloader/limine-protocol/trunk/include/limine.h -o $@
-
-$(BUILD)/kernel.o: kernel/kernel.cpp $(INCLUDE)/limine.h | $(BUILD)
+$(CPP_OBJ): $(CPP_SRC) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(BUILD)/memory.o: kernel/memory.c | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
-
-$(BUILD)/memory_ops.o: kernel/memory_ops.c | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
-
-$(BUILD)/panic.o: kernel/panic.c | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
-
-$(BUILD)/console.o: kernel/console.cpp | $(BUILD)
-	$(CXX) $(CXXFLAGS) -c $< -o $@
-
-$(BUILD)/interrupts.o: kernel/interrupts.cpp | $(BUILD)
-	$(CXX) $(CXXFLAGS) -c $< -o $@
-
-$(BUILD)/runtime.o: system/runtime.cpp | $(BUILD)
-	$(CXX) $(CXXFLAGS) -c $< -o $@
-
-$(BUILD)/arch.o: kernel/arch.asm | $(BUILD)
+$(ASM_OBJ): $(ASM_SRC) | $(BUILD)
 	$(NASM) -f elf64 $< -o $@
 
-$(KERNEL): $(KERNEL_OBJECTS) kernel/linker.ld
-	$(CXX) $(LDFLAGS) $(KERNEL_OBJECTS) -o $@
+$(RUST_OBJ): $(RUST_SRC) | $(BUILD)
+	$(RUSTC) $(RUSTFLAGS) -o $@ $<
 
-$(LIMINE_TARBALL):
-	curl -fL https://github.com/Limine-Bootloader/Limine/releases/latest/download/limine-binary.tar.gz -o $@
+$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ)
+	$(LD) $(CXXFLAGS) $(LDFLAGS) \
+		$(ASM_OBJ) \
+		$(CPP_OBJ) \
+		$(RUST_OBJ) \
+		-o $@
 
-$(LIMINE_DIR)/limine: $(LIMINE_TARBALL)
-	rm -rf $(LIMINE_DIR)
-	tar -xf $(LIMINE_TARBALL)
-	$(MAKE) -C $(LIMINE_DIR) CC=$(HOST_CC)
-
-$(ISO): $(KERNEL) $(LIMINE_DIR)/limine boot/limine.conf
+iso: $(KERNEL)
 	rm -rf $(ISO_ROOT)
-	mkdir -p $(ISO_ROOT)/boot/limine
-	mkdir -p $(ISO_ROOT)/EFI/BOOT
-
+	mkdir -p $(ISO_ROOT)/boot
 	cp $(KERNEL) $(ISO_ROOT)/boot/kernel.elf
-	cp boot/limine.conf $(ISO_ROOT)/boot/limine/limine.conf
-
-	cp $(LIMINE_DIR)/limine-bios.sys $(ISO_ROOT)/boot/limine/
-	cp $(LIMINE_DIR)/limine-bios-cd.bin $(ISO_ROOT)/boot/limine/
-	cp $(LIMINE_DIR)/limine-uefi-cd.bin $(ISO_ROOT)/boot/limine/
-	cp $(LIMINE_DIR)/BOOTX64.EFI $(ISO_ROOT)/EFI/BOOT/
+	cp boot/limine.conf $(ISO_ROOT)/limine.conf
+	cp $(LIMINE_DIR)/limine-bios.sys $(ISO_ROOT)/boot/
+	cp $(LIMINE_DIR)/limine-bios-cd.bin $(ISO_ROOT)/boot/
+	cp $(LIMINE_DIR)/limine-uefi-cd.bin $(ISO_ROOT)/boot/
 
 	xorriso -as mkisofs \
-		-R -r -J \
-		-b boot/limine/limine-bios-cd.bin \
+		-b boot/limine-bios-cd.bin \
 		-no-emul-boot \
 		-boot-load-size 4 \
 		-boot-info-table \
-		--efi-boot boot/limine/limine-uefi-cd.bin \
+		--efi-boot boot/limine-uefi-cd.bin \
 		-efi-boot-part \
 		--efi-boot-image \
 		--protective-msdos-label \
@@ -136,7 +102,4 @@ $(ISO): $(KERNEL) $(LIMINE_DIR)/limine boot/limine.conf
 	$(LIMINE_DIR)/limine bios-install $(ISO)
 
 clean:
-	rm -rf $(BUILD) *.iso
-
-distclean: clean
-	rm -rf $(LIMINE_DIR) $(LIMINE_TARBALL)
+	rm -rf $(BUILD)
