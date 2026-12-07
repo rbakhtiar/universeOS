@@ -1,26 +1,29 @@
 
-CXX       := g++
-CC        := gcc
-NASM      := nasm
-RUSTC     := rustc
-XORRISO   := xorriso
+CXX      := g++
+CC       := gcc
+NASM     := nasm
+RUSTC    := rustc
+XORRISO  := xorriso
+CURL     := curl
 
-BUILD     := build
-ISO_ROOT  := $(BUILD)/iso_root
-
-KERNEL    := $(BUILD)/kernel.elf
-ISO       := $(BUILD)/universeOS.iso
-
-CPP_SRC   := kernel/kernel.cpp
-ASM_SRC   := kernel/arch.asm
-RUST_SRC  := kernel/rust_core.rs
-
-CPP_OBJ   := $(BUILD)/kernel.o
-ASM_OBJ   := $(BUILD)/arch.o
-RUST_OBJ  := $(BUILD)/rust_core.o
+BUILD    := build
+INCLUDE  := $(BUILD)/include
+ISO_ROOT := $(BUILD)/iso_root
 
 LIMINE_DIR := limine-binary
 LIMINE     := $(LIMINE_DIR)/limine
+LIMINE_HEADER := $(INCLUDE)/limine.h
+
+KERNEL := $(BUILD)/kernel.elf
+ISO    := $(BUILD)/universeOS.iso
+
+CPP_SRC  := kernel/kernel.cpp
+ASM_SRC  := kernel/arch.asm
+RUST_SRC := kernel/rust_core.rs
+
+CPP_OBJ  := $(BUILD)/kernel.o
+ASM_OBJ  := $(BUILD)/arch.o
+RUST_OBJ := $(BUILD)/rust_core.o
 
 CXXFLAGS := \
 	-std=c++20 \
@@ -38,7 +41,8 @@ CXXFLAGS := \
 	-m64 \
 	-mcmodel=kernel \
 	-mno-red-zone \
-	-I kernel
+	-I$(INCLUDE) \
+	-Ikernel
 
 RUSTFLAGS := \
 	--target x86_64-unknown-none \
@@ -62,14 +66,33 @@ all: $(ISO)
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp | $(BUILD)
+$(INCLUDE): | $(BUILD)
+	mkdir -p $(INCLUDE)
+
+# Find the Limine header or download the matching protocol header.
+$(LIMINE_HEADER): | $(INCLUDE)
+	@if [ -f "$(LIMINE_DIR)/limine.h" ]; then \
+		cp "$(LIMINE_DIR)/limine.h" "$@"; \
+	elif [ -f "$(LIMINE_DIR)/include/limine.h" ]; then \
+		cp "$(LIMINE_DIR)/include/limine.h" "$@"; \
+	else \
+		$(CURL) -fL \
+		https://raw.githubusercontent.com/limine-bootloader/limine/v8.x/limine.h \
+		-o "$@"; \
+	fi
+
+$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp $(LIMINE_HEADER) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(CPP_SRC) -o $(CPP_OBJ)
 
 $(ASM_OBJ): $(ASM_SRC) | $(BUILD)
 	$(NASM) -f elf64 $(ASM_SRC) -o $(ASM_OBJ)
 
 $(RUST_OBJ): $(RUST_SRC) | $(BUILD)
-	$(RUSTC) $(RUSTFLAGS) --crate-type lib --emit=obj $(RUST_SRC) -o $(RUST_OBJ)
+	$(RUSTC) $(RUSTFLAGS) \
+		--crate-type lib \
+		--emit=obj \
+		$(RUST_SRC) \
+		-o $(RUST_OBJ)
 
 $(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ)
 	$(CXX) $(LDFLAGS) \
@@ -79,24 +102,39 @@ $(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ)
 		-lgcc \
 		-o $(KERNEL)
 
-check:
-	@test -f $(KERNEL) || (echo "Kernel ELF is missing"; exit 1)
-	@test -f boot/limine.conf || (echo "boot/limine.conf is missing"; exit 1)
-	@test -f $(LIMINE_DIR)/limine-bios.sys || (echo "Limine BIOS files are missing"; exit 1)
-	@test -f $(LIMINE_DIR)/limine-bios-cd.bin || (echo "Limine BIOS CD image is missing"; exit 1)
-	@test -f $(LIMINE_DIR)/limine-uefi-cd.bin || (echo "Limine UEFI CD image is missing"; exit 1)
+check: $(KERNEL)
+	@test -f boot/limine.conf || \
+		(echo "ERROR: boot/limine.conf missing"; exit 1)
+	@test -f $(LIMINE_DIR)/limine-bios.sys || \
+		(echo "ERROR: limine-bios.sys missing"; exit 1)
+	@test -f $(LIMINE_DIR)/limine-bios-cd.bin || \
+		(echo "ERROR: limine-bios-cd.bin missing"; exit 1)
+	@test -f $(LIMINE_DIR)/limine-uefi-cd.bin || \
+		(echo "ERROR: limine-uefi-cd.bin missing"; exit 1)
+	@test -x $(LIMINE) || \
+		(echo "ERROR: Limine executable missing"; exit 1)
 
 iso: $(ISO)
 
-$(ISO): $(KERNEL)
+$(ISO): $(KERNEL) boot/limine.conf
+	@test -f $(LIMINE_DIR)/limine-bios.sys
+	@test -f $(LIMINE_DIR)/limine-bios-cd.bin
+	@test -f $(LIMINE_DIR)/limine-uefi-cd.bin
+	@test -x $(LIMINE)
+
 	mkdir -p $(ISO_ROOT)/boot/limine
 
 	cp $(KERNEL) $(ISO_ROOT)/boot/kernel.elf
 	cp boot/limine.conf $(ISO_ROOT)/boot/limine/limine.conf
 
-	cp $(LIMINE_DIR)/limine-bios.sys $(ISO_ROOT)/boot/limine/
-	cp $(LIMINE_DIR)/limine-bios-cd.bin $(ISO_ROOT)/boot/limine/
-	cp $(LIMINE_DIR)/limine-uefi-cd.bin $(ISO_ROOT)/boot/limine/
+	cp $(LIMINE_DIR)/limine-bios.sys \
+		$(ISO_ROOT)/boot/limine/
+
+	cp $(LIMINE_DIR)/limine-bios-cd.bin \
+		$(ISO_ROOT)/boot/limine/
+
+	cp $(LIMINE_DIR)/limine-uefi-cd.bin \
+		$(ISO_ROOT)/boot/limine/
 
 	$(XORRISO) -as mkisofs \
 		-R -r -J \
@@ -114,10 +152,10 @@ $(ISO): $(KERNEL)
 	$(LIMINE) bios-install $(ISO)
 
 	@echo ""
-	@echo "=================================="
-	@echo "       UniverseOS ISO READY"
-	@echo "=================================="
-	@echo "Output: $(ISO)"
+	@echo "===================================="
+	@echo "       UNIVERSEOS BUILD COMPLETE"
+	@echo "===================================="
+	@echo "ISO: $(ISO)"
 
 clean:
 	rm -rf $(BUILD)
