@@ -4,20 +4,30 @@
 #include <limine.h>
 
 // ============================================================
-// UNIVERSEOS — GRAPHICAL KERNEL
-// Text rendering, PS/2 keyboard, PS/2 mouse, cursor and windows
+// UNIVERSEOS KERNEL
+// Single-file graphical desktop and input subsystem
 // ============================================================
-
-// ---------------- LIMINE REQUESTS ----------------
 
 #define USED __attribute__((used))
 #define SECTION(x) __attribute__((section(x)))
 
+// ---------------- LIMINE REQUESTS ----------------
+// Explicit declarations avoid incorrect macro usage.
+
 USED SECTION(".limine_requests_start")
-static volatile LIMINE_REQUESTS_START_MARKER;
+static volatile uint64_t requests_start[4] = {
+    0xf6b8f4b39de7d1ae,
+    0xfab91a6940fcb9cf,
+    0x785c6ed015d3e316,
+    0x181e920a7852b9d9
+};
 
 USED SECTION(".limine_requests")
-static volatile LIMINE_BASE_REVISION(3);
+static volatile uint64_t base_revision[3] = {
+    0xf9562b2d5c95a6c8,
+    0x6a7b384944536bdc,
+    3
+};
 
 USED SECTION(".limine_requests")
 static volatile struct limine_framebuffer_request framebuffer_request = {
@@ -26,9 +36,12 @@ static volatile struct limine_framebuffer_request framebuffer_request = {
 };
 
 USED SECTION(".limine_requests_end")
-static volatile LIMINE_REQUESTS_END_MARKER;
+static volatile uint64_t requests_end[2] = {
+    0xadc0e0531bb10d03,
+    0x9572709f31764c62
+};
 
-// ---------------- PORT I/O ----------------
+// ---------------- HARDWARE I/O ----------------
 
 static inline uint8_t inb(uint16_t port) {
     uint8_t value;
@@ -40,37 +53,31 @@ static inline void outb(uint16_t port, uint8_t value) {
     asm volatile("outb %0, %1" : : "a"(value), "Nd"(port));
 }
 
-static inline void io_wait() {
-    outb(0x80, 0);
-}
-
-static void pause_cpu() {
+static inline void cpu_pause() {
     asm volatile("pause");
 }
 
-// ---------------- COLORS ----------------
+// ---------------- COLOR PALETTE ----------------
 
-namespace Colors {
-    constexpr uint32_t BLACK       = 0x050D0A;
-    constexpr uint32_t BACKGROUND  = 0x071A13;
-    constexpr uint32_t PANEL       = 0x10271D;
-    constexpr uint32_t WINDOW      = 0x10251C;
-    constexpr uint32_t TITLEBAR    = 0x193D2E;
-    constexpr uint32_t EMERALD     = 0x00D6A0;
-    constexpr uint32_t LIGHT_GREEN = 0x9CC8B4;
-    constexpr uint32_t WHITE       = 0xEAF4ED;
-    constexpr uint32_t MUTED       = 0x729181;
-    constexpr uint32_t GOLD        = 0xD6B66F;
-    constexpr uint32_t RED         = 0xD85C5C;
-    constexpr uint32_t INPUT       = 0x091A13;
+namespace Color {
+    constexpr uint32_t BACKGROUND = 0x071A13;
+    constexpr uint32_t PANEL      = 0x10271D;
+    constexpr uint32_t WINDOW     = 0x10251C;
+    constexpr uint32_t TITLEBAR   = 0x193D2E;
+    constexpr uint32_t EMERALD    = 0x00D6A0;
+    constexpr uint32_t WHITE      = 0xEAF4ED;
+    constexpr uint32_t MUTED      = 0x789688;
+    constexpr uint32_t GOLD       = 0xD6B66F;
+    constexpr uint32_t RED        = 0xD85C5C;
+    constexpr uint32_t INPUT      = 0x091A13;
+    constexpr uint32_t SHADOW     = 0x030A07;
 }
 
-// ---------------- FRAMEBUFFER ----------------
+// ---------------- GRAPHICS ----------------
 
 namespace Graphics {
 
     static limine_framebuffer* fb = nullptr;
-
     static uint64_t width = 0;
     static uint64_t height = 0;
     static uint64_t pitch = 0;
@@ -79,19 +86,19 @@ namespace Graphics {
         if (!framebuffer_request.response)
             return false;
 
-        if (framebuffer_request.response->framebuffer_count == 0)
+        if (!framebuffer_request.response->framebuffer_count)
             return false;
 
         fb = framebuffer_request.response->framebuffers[0];
 
-        if (!fb || !fb->address)
+        if (!fb || !fb->address || fb->bpp != 32)
             return false;
 
         width = fb->width;
         height = fb->height;
         pitch = fb->pitch;
 
-        return fb->bpp == 32;
+        return true;
     }
 
     static void pixel(int x, int y, uint32_t color) {
@@ -107,148 +114,123 @@ namespace Graphics {
         buffer[(uint64_t)y * (pitch / 4) + (uint64_t)x] = color;
     }
 
-    static void rectangle(
-        int x, int y,
-        int w, int h,
-        uint32_t color
-    ) {
+    static void rect(int x, int y, int w, int h, uint32_t color) {
         if (w <= 0 || h <= 0)
             return;
 
-        for (int py = y; py < y + h; py++) {
-            for (int px = x; px < x + w; px++) {
+        int x1 = x < 0 ? 0 : x;
+        int y1 = y < 0 ? 0 : y;
+        int x2 = x + w;
+        int y2 = y + h;
+
+        if (x2 > (int)width) x2 = (int)width;
+        if (y2 > (int)height) y2 = (int)height;
+
+        for (int py = y1; py < y2; py++)
+            for (int px = x1; px < x2; px++)
                 pixel(px, py, color);
-            }
-        }
     }
 
-    static void outline(
-        int x, int y,
-        int w, int h,
-        uint32_t color
-    ) {
-        rectangle(x, y, w, 1, color);
-        rectangle(x, y + h - 1, w, 1, color);
-        rectangle(x, y, 1, h, color);
-        rectangle(x + w - 1, y, 1, h, color);
+    static void outline(int x, int y, int w, int h, uint32_t color) {
+        rect(x, y, w, 1, color);
+        rect(x, y + h - 1, w, 1, color);
+        rect(x, y, 1, h, color);
+        rect(x + w - 1, y, 1, h, color);
     }
 
-    // ---------------- 5x7 FONT ----------------
+    // ---------------- BITMAP FONT ----------------
 
     static const uint8_t* glyph(char c) {
-        static const uint8_t blank[5] = {0,0,0,0,0};
+        static const uint8_t blank[5] = {};
 
-        static const uint8_t A[5] = {0x7E,0x11,0x11,0x11,0x7E};
-        static const uint8_t B[5] = {0x7F,0x49,0x49,0x49,0x36};
-        static const uint8_t C[5] = {0x3E,0x41,0x41,0x41,0x22};
-        static const uint8_t D[5] = {0x7F,0x41,0x41,0x22,0x1C};
-        static const uint8_t E[5] = {0x7F,0x49,0x49,0x49,0x41};
-        static const uint8_t F[5] = {0x7F,0x09,0x09,0x09,0x01};
-        static const uint8_t G[5] = {0x3E,0x41,0x49,0x49,0x7A};
-        static const uint8_t H[5] = {0x7F,0x08,0x08,0x08,0x7F};
-        static const uint8_t I[5] = {0x00,0x41,0x7F,0x41,0x00};
-        static const uint8_t J[5] = {0x20,0x40,0x41,0x3F,0x01};
-        static const uint8_t K[5] = {0x7F,0x08,0x14,0x22,0x41};
-        static const uint8_t L[5] = {0x7F,0x40,0x40,0x40,0x40};
-        static const uint8_t M[5] = {0x7F,0x02,0x0C,0x02,0x7F};
-        static const uint8_t N[5] = {0x7F,0x04,0x08,0x10,0x7F};
-        static const uint8_t O[5] = {0x3E,0x41,0x41,0x41,0x3E};
-        static const uint8_t P[5] = {0x7F,0x09,0x09,0x09,0x06};
-        static const uint8_t Q[5] = {0x3E,0x41,0x51,0x21,0x5E};
-        static const uint8_t R[5] = {0x7F,0x09,0x19,0x29,0x46};
-        static const uint8_t S[5] = {0x46,0x49,0x49,0x49,0x31};
-        static const uint8_t T[5] = {0x01,0x01,0x7F,0x01,0x01};
-        static const uint8_t U[5] = {0x3F,0x40,0x40,0x40,0x3F};
-        static const uint8_t V[5] = {0x1F,0x20,0x40,0x20,0x1F};
-        static const uint8_t W[5] = {0x3F,0x40,0x38,0x40,0x3F};
-        static const uint8_t X[5] = {0x63,0x14,0x08,0x14,0x63};
-        static const uint8_t Y[5] = {0x07,0x08,0x70,0x08,0x07};
-        static const uint8_t Z[5] = {0x61,0x51,0x49,0x45,0x43};
+        static const uint8_t letters[26][5] = {
+            {0x7E,0x11,0x11,0x11,0x7E},
+            {0x7F,0x49,0x49,0x49,0x36},
+            {0x3E,0x41,0x41,0x41,0x22},
+            {0x7F,0x41,0x41,0x22,0x1C},
+            {0x7F,0x49,0x49,0x49,0x41},
+            {0x7F,0x09,0x09,0x09,0x01},
+            {0x3E,0x41,0x49,0x49,0x7A},
+            {0x7F,0x08,0x08,0x08,0x7F},
+            {0x00,0x41,0x7F,0x41,0x00},
+            {0x20,0x40,0x41,0x3F,0x01},
+            {0x7F,0x08,0x14,0x22,0x41},
+            {0x7F,0x40,0x40,0x40,0x40},
+            {0x7F,0x02,0x0C,0x02,0x7F},
+            {0x7F,0x04,0x08,0x10,0x7F},
+            {0x3E,0x41,0x41,0x41,0x3E},
+            {0x7F,0x09,0x09,0x09,0x06},
+            {0x3E,0x41,0x51,0x21,0x5E},
+            {0x7F,0x09,0x19,0x29,0x46},
+            {0x46,0x49,0x49,0x49,0x31},
+            {0x01,0x01,0x7F,0x01,0x01},
+            {0x3F,0x40,0x40,0x40,0x3F},
+            {0x1F,0x20,0x40,0x20,0x1F},
+            {0x3F,0x40,0x38,0x40,0x3F},
+            {0x63,0x14,0x08,0x14,0x63},
+            {0x07,0x08,0x70,0x08,0x07},
+            {0x61,0x51,0x49,0x45,0x43}
+        };
 
-        static const uint8_t N0[5] = {0x3E,0x45,0x49,0x51,0x3E};
-        static const uint8_t N1[5] = {0x00,0x21,0x7F,0x01,0x00};
-        static const uint8_t N2[5] = {0x23,0x45,0x49,0x51,0x21};
-        static const uint8_t N3[5] = {0x42,0x41,0x51,0x69,0x46};
-        static const uint8_t N4[5] = {0x0C,0x14,0x24,0x7F,0x04};
-        static const uint8_t N5[5] = {0x72,0x51,0x51,0x51,0x4E};
-        static const uint8_t N6[5] = {0x1E,0x29,0x49,0x49,0x06};
-        static const uint8_t N7[5] = {0x40,0x47,0x48,0x50,0x60};
-        static const uint8_t N8[5] = {0x36,0x49,0x49,0x49,0x36};
-        static const uint8_t N9[5] = {0x30,0x49,0x49,0x4A,0x3C};
+        static const uint8_t numbers[10][5] = {
+            {0x3E,0x45,0x49,0x51,0x3E},
+            {0x00,0x21,0x7F,0x01,0x00},
+            {0x23,0x45,0x49,0x51,0x21},
+            {0x42,0x41,0x51,0x69,0x46},
+            {0x0C,0x14,0x24,0x7F,0x04},
+            {0x72,0x51,0x51,0x51,0x4E},
+            {0x1E,0x29,0x49,0x49,0x06},
+            {0x40,0x47,0x48,0x50,0x60},
+            {0x36,0x49,0x49,0x49,0x36},
+            {0x30,0x49,0x49,0x4A,0x3C}
+        };
 
-        static const uint8_t DOT[5] = {0,0x60,0x60,0,0};
-        static const uint8_t COMMA[5] = {0,0x40,0x60,0,0};
-        static const uint8_t COLON[5] = {0,0x36,0x36,0,0};
-        static const uint8_t DASH[5] = {0x08,0x08,0x08,0x08,0x08};
-        static const uint8_t EXCL[5] = {0,0,0x5F,0,0};
-        static const uint8_t QUESTION[5] = {0x02,0x01,0x51,0x09,0x06};
-        static const uint8_t SLASH[5] = {0x20,0x10,0x08,0x04,0x02};
+        static const uint8_t dot[5] = {0,0x60,0x60,0,0};
+        static const uint8_t colon[5] = {0,0x36,0x36,0,0};
+        static const uint8_t dash[5] = {0x08,0x08,0x08,0x08,0x08};
+        static const uint8_t question[5] = {0x02,0x01,0x51,0x09,0x06};
+        static const uint8_t exclamation[5] = {0,0,0x5F,0,0};
+        static const uint8_t slash[5] = {0x20,0x10,0x08,0x04,0x02};
+        static const uint8_t comma[5] = {0,0x40,0x60,0,0};
 
         if (c >= 'a' && c <= 'z')
             c -= 32;
 
+        if (c >= 'A' && c <= 'Z')
+            return letters[c - 'A'];
+
+        if (c >= '0' && c <= '9')
+            return numbers[c - '0'];
+
         switch (c) {
-            case 'A': return A; case 'B': return B;
-            case 'C': return C; case 'D': return D;
-            case 'E': return E; case 'F': return F;
-            case 'G': return G; case 'H': return H;
-            case 'I': return I; case 'J': return J;
-            case 'K': return K; case 'L': return L;
-            case 'M': return M; case 'N': return N;
-            case 'O': return O; case 'P': return P;
-            case 'Q': return Q; case 'R': return R;
-            case 'S': return S; case 'T': return T;
-            case 'U': return U; case 'V': return V;
-            case 'W': return W; case 'X': return X;
-            case 'Y': return Y; case 'Z': return Z;
-
-            case '0': return N0; case '1': return N1;
-            case '2': return N2; case '3': return N3;
-            case '4': return N4; case '5': return N5;
-            case '6': return N6; case '7': return N7;
-            case '8': return N8; case '9': return N9;
-
-            case '.': return DOT;
-            case ',': return COMMA;
-            case ':': return COLON;
-            case '-': return DASH;
-            case '!': return EXCL;
-            case '?': return QUESTION;
-            case '/': return SLASH;
+            case '.': return dot;
+            case ':': return colon;
+            case '-': return dash;
+            case '?': return question;
+            case '!': return exclamation;
+            case '/': return slash;
+            case ',': return comma;
             default: return blank;
         }
     }
 
-    static void character(
-        int x, int y,
-        char c,
-        uint32_t color,
-        int scale = 1
-    ) {
+    static void character(int x, int y, char c,
+                          uint32_t color, int scale = 1) {
         const uint8_t* data = glyph(c);
 
         for (int col = 0; col < 5; col++) {
             for (int row = 0; row < 7; row++) {
-                if (data[col] & (1 << row)) {
-                    rectangle(
-                        x + col * scale,
-                        y + row * scale,
-                        scale,
-                        scale,
-                        color
-                    );
-                }
+                if (data[col] & (1 << row))
+                    rect(x + col * scale, y + row * scale,
+                         scale, scale, color);
             }
         }
     }
 
-    static void text(
-        int x, int y,
-        const char* value,
-        uint32_t color,
-        int scale = 1
-    ) {
-        if (!value) return;
+    static void text(int x, int y, const char* value,
+                     uint32_t color, int scale = 1) {
+        if (!value)
+            return;
 
         int start_x = x;
 
@@ -256,11 +238,10 @@ namespace Graphics {
             if (value[i] == '\n') {
                 y += 10 * scale;
                 x = start_x;
-                continue;
+            } else {
+                character(x, y, value[i], color, scale);
+                x += 6 * scale;
             }
-
-            character(x, y, value[i], color, scale);
-            x += 6 * scale;
         }
     }
 }
@@ -269,17 +250,15 @@ namespace Graphics {
 
 namespace PS2 {
 
-    static constexpr uint16_t DATA = 0x60;
-    static constexpr uint16_t STATUS = 0x64;
-    static constexpr uint16_t COMMAND = 0x64;
-
-    static bool available = false;
+    constexpr uint16_t DATA = 0x60;
+    constexpr uint16_t STATUS = 0x64;
+    constexpr uint16_t COMMAND = 0x64;
 
     static bool wait_input() {
         for (int i = 0; i < 100000; i++) {
             if (!(inb(STATUS) & 2))
                 return true;
-            pause_cpu();
+            cpu_pause();
         }
         return false;
     }
@@ -288,7 +267,7 @@ namespace PS2 {
         for (int i = 0; i < 100000; i++) {
             if (inb(STATUS) & 1)
                 return true;
-            pause_cpu();
+            cpu_pause();
         }
         return false;
     }
@@ -298,12 +277,12 @@ namespace PS2 {
             outb(COMMAND, value);
     }
 
-    static void write_data(uint8_t value) {
+    static void write(uint8_t value) {
         if (wait_input())
             outb(DATA, value);
     }
 
-    static bool read_data(uint8_t& value) {
+    static bool read(uint8_t& value) {
         if (!wait_output())
             return false;
 
@@ -313,29 +292,30 @@ namespace PS2 {
 
     static void mouse_write(uint8_t value) {
         command(0xD4);
-        write_data(value);
+        write(value);
     }
 
-    static void initialize() {
-        // Enable auxiliary PS/2 device.
+    static bool initialize_mouse() {
         command(0xA8);
 
-        // Disable mouse streaming while configuring.
         mouse_write(0xF5);
+        uint8_t response;
 
-        uint8_t response = 0;
+        if (!read(response))
+            return false;
 
-        // Reset mouse defaults.
         mouse_write(0xF6);
-        read_data(response);
 
-        // Enable mouse streaming.
+        if (!read(response))
+            return false;
+
         mouse_write(0xF4);
-        read_data(response);
 
-        available = true;
+        if (!read(response))
+            return false;
+
+        return true;
     }
-
 }
 
 // ---------------- KEYBOARD ----------------
@@ -344,39 +324,28 @@ namespace Keyboard {
 
     static bool shift = false;
     static bool caps = false;
-    static bool control = false;
-    static bool alt = false;
-
-    static bool key_pressed[256] = {};
+    static bool extended = false;
 
     static char translate(uint8_t code) {
         static const char normal[128] = {
-            0, 27,
-            '1','2','3','4','5','6','7','8','9','0',
-            '-','=',
-            '\b','\t',
+            0,27,'1','2','3','4','5','6','7','8','9','0',
+            '-','=','\b','\t',
             'q','w','e','r','t','y','u','i','o','p',
             '[',']','\n',0,
             'a','s','d','f','g','h','j','k','l',
-            ';','\'','`',
-            0,'\\',
-            'z','x','c','v','b','n','m',
-            ',','.','/',
+            ';','\'','`',0,'\\',
+            'z','x','c','v','b','n','m',',','.','/',
             0,'*',0,' '
         };
 
         static const char shifted[128] = {
-            0, 27,
-            '!','@','#','$','%','^','&','*','(',')',
-            '_','+',
-            '\b','\t',
+            0,27,'!','@','#','$','%','^','&','*','(',')',
+            '_','+','\b','\t',
             'Q','W','E','R','T','Y','U','I','O','P',
             '{','}','\n',0,
             'A','S','D','F','G','H','J','K','L',
-            ':','"','~',
-            0,'|',
-            'Z','X','C','V','B','N','M',
-            '<','>','?',
+            ':','"','~',0,'|',
+            'Z','X','C','V','B','N','M','<','>','?',
             0,'*',0,' '
         };
 
@@ -394,21 +363,21 @@ namespace Keyboard {
     }
 
     static char process(uint8_t code) {
+        if (code == 0xE0) {
+            extended = true;
+            return 0;
+        }
+
+        if (extended) {
+            extended = false;
+            return 0;
+        }
+
         bool released = (code & 0x80) != 0;
         uint8_t key = code & 0x7F;
 
         if (key == 0x2A || key == 0x36) {
             shift = !released;
-            return 0;
-        }
-
-        if (key == 0x1D) {
-            control = !released;
-            return 0;
-        }
-
-        if (key == 0x38) {
-            alt = !released;
             return 0;
         }
 
@@ -425,7 +394,6 @@ namespace Keyboard {
 
         return translate(key);
     }
-
 }
 
 // ---------------- MOUSE ----------------
@@ -440,31 +408,37 @@ namespace Mouse {
     static bool middle = false;
 
     static uint8_t packet[3] = {};
-    static int packet_index = 0;
+    static int index = 0;
 
     static void initialize_position() {
-        x = Graphics::width / 2;
-        y = Graphics::height / 2;
+        x = (int)Graphics::width / 2;
+        y = (int)Graphics::height / 2;
     }
 
     static bool process(uint8_t value) {
-        if (packet_index == 0 && !(value & 0x08))
+        if (index == 0 && !(value & 0x08))
             return false;
 
-        packet[packet_index++] = value;
+        packet[index++] = value;
 
-        if (packet_index < 3)
+        if (index < 3)
             return false;
 
-        packet_index = 0;
+        index = 0;
 
         uint8_t flags = packet[0];
 
         if (flags & 0xC0)
             return false;
 
-        int dx = static_cast<int8_t>(packet[1]);
-        int dy = static_cast<int8_t>(packet[2]);
+        int dx = (int8_t)packet[1];
+        int dy = (int8_t)packet[2];
+
+        int old_x = x;
+        int old_y = y;
+
+        bool old_left = left;
+        bool old_right = right;
 
         x += dx;
         y -= dy;
@@ -478,278 +452,211 @@ namespace Mouse {
         if (y >= (int)Graphics::height)
             y = (int)Graphics::height - 1;
 
-        bool old_left = left;
-
         left = (flags & 1) != 0;
         right = (flags & 2) != 0;
         middle = (flags & 4) != 0;
 
-        return old_left != left || dx != 0 || dy != 0;
+        return old_x != x || old_y != y ||
+               old_left != left || old_right != right;
     }
 
-    static void draw_cursor() {
-        Graphics::rectangle(x, y, 2, 15, Colors::WHITE);
-        Graphics::rectangle(x, y, 9, 2, Colors::WHITE);
-        Graphics::rectangle(x + 2, y + 5, 5, 2, Colors::WHITE);
-        Graphics::rectangle(x + 4, y + 8, 3, 2, Colors::WHITE);
+    static void draw() {
+        Graphics::rect(x, y, 2, 16, Color::WHITE);
+        Graphics::rect(x, y, 10, 2, Color::WHITE);
+        Graphics::rect(x + 2, y + 5, 6, 2, Color::WHITE);
+        Graphics::rect(x + 4, y + 9, 4, 2, Color::WHITE);
     }
-
 }
 
 // ---------------- DESKTOP ----------------
 
 namespace Desktop {
 
-    static int window_x = 0;
-    static int window_y = 0;
+    static int wx = 0;
+    static int wy = 0;
 
-    static int window_w = 440;
-    static int window_h = 250;
+    static constexpr int WW = 440;
+    static constexpr int WH = 250;
 
     static bool window_open = true;
     static bool dragging = false;
-    static bool focused = true;
-
-    static int drag_offset_x = 0;
-    static int drag_offset_y = 0;
-
     static bool input_focused = true;
 
-    static char input_buffer[128] = {};
+    static int drag_x = 0;
+    static int drag_y = 0;
+
+    static char input[128] = {};
     static size_t input_length = 0;
 
-    static char status_message[64] = "SYSTEM READY";
+    static char status[64] = "SYSTEM READY";
 
     static void set_status(const char* message) {
         size_t i = 0;
 
-        while (message[i] && i < sizeof(status_message) - 1) {
-            status_message[i] = message[i];
+        while (message[i] && i < sizeof(status) - 1) {
+            status[i] = message[i];
             i++;
         }
 
-        status_message[i] = 0;
+        status[i] = 0;
     }
 
-    static bool inside(
-        int px, int py,
-        int x, int y,
-        int w, int h
-    ) {
+    static bool inside(int px, int py,
+                       int x, int y, int w, int h) {
         return px >= x && py >= y &&
                px < x + w && py < y + h;
     }
 
     static void initialize() {
-        window_x = ((int)Graphics::width - window_w) / 2;
-        window_y = ((int)Graphics::height - window_h) / 2;
+        wx = ((int)Graphics::width - WW) / 2;
+        wy = ((int)Graphics::height - WH) / 2;
 
-        if (window_x < 10) window_x = 10;
-        if (window_y < 45) window_y = 45;
+        if (wx < 0) wx = 0;
+        if (wy < 36) wy = 36;
     }
 
     static void draw_background() {
-        Graphics::rectangle(
-            0, 0,
-            (int)Graphics::width,
-            (int)Graphics::height,
-            Colors::BACKGROUND
-        );
+        Graphics::rect(0, 0,
+                       (int)Graphics::width,
+                       (int)Graphics::height,
+                       Color::BACKGROUND);
 
-        // Top system bar.
-        Graphics::rectangle(
-            0, 0,
-            (int)Graphics::width,
-            36,
-            Colors::PANEL
-        );
+        // Top bar.
+        Graphics::rect(0, 0, (int)Graphics::width, 36, Color::PANEL);
 
-        Graphics::rectangle(15, 12, 12, 12, Colors::EMERALD);
+        Graphics::rect(15, 12, 12, 12, Color::EMERALD);
+
+        Graphics::text(36, 14, "UNIVERSEOS", Color::WHITE);
 
         Graphics::text(
-            36, 14,
-            "UNIVERSEOS",
-            Colors::WHITE
-        );
-
-        Graphics::text(
-            (int)Graphics::width - 130,
+            (int)Graphics::width - 115,
             14,
             "KERNEL",
-            Colors::LIGHT_GREEN
+            Color::MUTED
         );
 
-        // Bottom dock.
+        // Dock.
         int dock_width = 220;
         int dock_x = ((int)Graphics::width - dock_width) / 2;
         int dock_y = (int)Graphics::height - 52;
 
-        Graphics::rectangle(
+        Graphics::rect(
             0,
             (int)Graphics::height - 62,
             (int)Graphics::width,
             62,
-            Colors::PANEL
+            Color::PANEL
         );
 
-        Graphics::rectangle(
-            dock_x,
-            dock_y,
-            dock_width,
-            40,
-            0x18392B
-        );
+        Graphics::rect(dock_x, dock_y, dock_width, 40, 0x18392B);
+        Graphics::outline(dock_x, dock_y, dock_width, 40, 0x315B45);
 
-        Graphics::outline(
-            dock_x,
-            dock_y,
-            dock_width,
-            40,
-            0x315B45
-        );
-
-        Graphics::rectangle(dock_x + 15, dock_y + 10, 20, 20, Colors::EMERALD);
-        Graphics::rectangle(dock_x + 53, dock_y + 10, 20, 20, Colors::GOLD);
-        Graphics::rectangle(dock_x + 91, dock_y + 10, 20, 20, Colors::WHITE);
-        Graphics::rectangle(dock_x + 129, dock_y + 10, 20, 20, 0x557CA1);
-        Graphics::rectangle(dock_x + 167, dock_y + 10, 20, 20, 0x9C77A8);
+        Graphics::rect(dock_x + 15, dock_y + 10, 20, 20, Color::EMERALD);
+        Graphics::rect(dock_x + 53, dock_y + 10, 20, 20, Color::GOLD);
+        Graphics::rect(dock_x + 91, dock_y + 10, 20, 20, Color::WHITE);
+        Graphics::rect(dock_x + 129, dock_y + 10, 20, 20, 0x557CA1);
+        Graphics::rect(dock_x + 167, dock_y + 10, 20, 20, 0x9C77A8);
     }
 
     static void draw_window() {
         if (!window_open)
             return;
 
-        Graphics::rectangle(
-            window_x + 4,
-            window_y + 5,
-            window_w,
-            window_h,
-            Colors::BLACK
-        );
+        Graphics::rect(wx + 5, wy + 5, WW, WH, Color::SHADOW);
+        Graphics::rect(wx, wy, WW, WH, Color::WINDOW);
+        Graphics::outline(wx, wy, WW, WH, 0x315B45);
 
-        Graphics::rectangle(
-            window_x,
-            window_y,
-            window_w,
-            window_h,
-            Colors::WINDOW
-        );
-
-        Graphics::outline(
-            window_x,
-            window_y,
-            window_w,
-            window_h,
-            0x315B45
-        );
-
-        // Title bar.
-        Graphics::rectangle(
-            window_x,
-            window_y,
-            window_w,
-            32,
-            Colors::TITLEBAR
-        );
+        // Window title bar.
+        Graphics::rect(wx, wy, WW, 32, Color::TITLEBAR);
 
         Graphics::text(
-            window_x + 13,
-            window_y + 12,
+            wx + 13,
+            wy + 12,
             "UNIVERSE TERMINAL",
-            Colors::WHITE
+            Color::WHITE
         );
 
         // Close button.
-        Graphics::rectangle(
-            window_x + window_w - 25,
-            window_y + 8,
-            12,
-            12,
-            Colors::RED
-        );
+        Graphics::rect(wx + WW - 25, wy + 8, 12, 12, Color::RED);
 
-        // Window contents.
+        // Welcome.
         Graphics::text(
-            window_x + 18,
-            window_y + 52,
+            wx + 18,
+            wy + 52,
             "WELCOME TO UNIVERSEOS",
-            Colors::EMERALD,
+            Color::EMERALD,
             2
         );
 
         Graphics::text(
-            window_x + 18,
-            window_y + 82,
+            wx + 18,
+            wy + 85,
             "YOUR SYSTEM IS RUNNING.",
-            Colors::LIGHT_GREEN
+            Color::MUTED
         );
 
         Graphics::text(
-            window_x + 18,
-            window_y + 105,
+            wx + 18,
+            wy + 105,
             "KEYBOARD AND MOUSE READY.",
-            Colors::LIGHT_GREEN
+            Color::MUTED
         );
 
         Graphics::text(
-            window_x + 18,
-            window_y + 135,
+            wx + 18,
+            wy + 135,
             "TYPE SOMETHING BELOW:",
-            Colors::WHITE
+            Color::WHITE
         );
 
-        // Input field.
-        Graphics::rectangle(
-            window_x + 16,
-            window_y + 153,
-            window_w - 32,
-            32,
-            Colors::INPUT
+        // Input box.
+        Graphics::rect(
+            wx + 16, wy + 153,
+            WW - 32, 32,
+            Color::INPUT
         );
 
         Graphics::outline(
-            window_x + 16,
-            window_y + 153,
-            window_w - 32,
-            32,
-            input_focused ? Colors::EMERALD : Colors::MUTED
+            wx + 16, wy + 153,
+            WW - 32, 32,
+            input_focused ? Color::EMERALD : Color::MUTED
         );
 
         Graphics::text(
-            window_x + 23,
-            window_y + 166,
-            input_buffer,
-            Colors::WHITE
+            wx + 23,
+            wy + 166,
+            input,
+            Color::WHITE
         );
 
         Graphics::text(
-            window_x + 18,
-            window_y + 205,
-            status_message,
-            Colors::GOLD
+            wx + 18,
+            wy + 205,
+            status,
+            Color::GOLD
         );
 
         Graphics::text(
-            window_x + 18,
-            window_y + 225,
-            "ESC CLOSES WINDOW",
-            Colors::MUTED
+            wx + 18,
+            wy + 225,
+            "ESC CLOSES OR OPENS WINDOW",
+            Color::MUTED
         );
     }
 
     static void render() {
         draw_background();
         draw_window();
-        Mouse::draw_cursor();
+        Mouse::draw();
     }
 
-    static void reopen() {
+    static void open_window() {
         window_open = true;
-        focused = true;
+        dragging = false;
         set_status("WINDOW OPENED");
     }
 
-    static void close() {
+    static void close_window() {
         window_open = false;
         dragging = false;
         set_status("WINDOW CLOSED");
@@ -759,56 +666,32 @@ namespace Desktop {
         int mx = Mouse::x;
         int my = Mouse::y;
 
-        int dock_width = 220;
-        int dock_x = ((int)Graphics::width - dock_width) / 2;
+        int dock_x = ((int)Graphics::width - 220) / 2;
         int dock_y = (int)Graphics::height - 52;
 
-        if (!window_open && Mouse::left) {
-            if (inside(mx, my, dock_x + 15, dock_y + 10, 20, 20)) {
-                reopen();
-            }
+        if (!window_open && Mouse::left &&
+            inside(mx, my, dock_x + 15, dock_y + 10, 20, 20)) {
+            open_window();
         }
 
         if (!window_open)
             return;
 
         if (Mouse::left && !dragging) {
-            if (inside(
-                mx, my,
-                window_x + window_w - 29,
-                window_y + 4,
-                24, 24
-            )) {
-                close();
+            if (inside(mx, my, wx + WW - 29, wy + 4, 24, 24)) {
+                close_window();
                 return;
             }
 
-            if (inside(
-                mx, my,
-                window_x,
-                window_y,
-                window_w,
-                32
-            )) {
+            if (inside(mx, my, wx, wy, WW, 32)) {
                 dragging = true;
-                drag_offset_x = mx - window_x;
-                drag_offset_y = my - window_y;
-                focused = true;
-            }
-            else if (inside(
-                mx, my,
-                window_x,
-                window_y,
-                window_w,
-                window_h
-            )) {
-                focused = true;
+                drag_x = mx - wx;
+                drag_y = my - wy;
+            } else if (inside(mx, my, wx, wy, WW, WH)) {
                 input_focused = inside(
                     mx, my,
-                    window_x + 16,
-                    window_y + 153,
-                    window_w - 32,
-                    32
+                    wx + 16, wy + 153,
+                    WW - 32, 32
                 );
             }
         }
@@ -817,35 +700,28 @@ namespace Desktop {
             dragging = false;
 
         if (dragging) {
-            window_x = mx - drag_offset_x;
-            window_y = my - drag_offset_y;
+            wx = mx - drag_x;
+            wy = my - drag_y;
 
-            if (window_x < 0)
-                window_x = 0;
-
-            if (window_y < 36)
-                window_y = 36;
-
-            int max_x = (int)Graphics::width - window_w;
-            int max_y = (int)Graphics::height - window_h - 62;
+            int max_x = (int)Graphics::width - WW;
+            int max_y = (int)Graphics::height - WH - 62;
 
             if (max_x < 0) max_x = 0;
             if (max_y < 36) max_y = 36;
 
-            if (window_x > max_x)
-                window_x = max_x;
-
-            if (window_y > max_y)
-                window_y = max_y;
+            if (wx < 0) wx = 0;
+            if (wy < 36) wy = 36;
+            if (wx > max_x) wx = max_x;
+            if (wy > max_y) wy = max_y;
         }
     }
 
     static void keyboard_event(char c) {
         if (c == 27) {
             if (window_open)
-                close();
+                close_window();
             else
-                reopen();
+                open_window();
 
             return;
         }
@@ -855,8 +731,9 @@ namespace Desktop {
 
         if (c == '\b') {
             if (input_length > 0) {
-                input_buffer[--input_length] = 0;
+                input[--input_length] = 0;
             }
+
             set_status("TEXT EDITED");
             return;
         }
@@ -864,68 +741,71 @@ namespace Desktop {
         if (c == '\n') {
             set_status("ENTER PRESSED");
             input_length = 0;
-            input_buffer[0] = 0;
+            input[0] = 0;
             return;
         }
 
         if (c >= 32 && c <= 126 &&
-            input_length < sizeof(input_buffer) - 1) {
-            input_buffer[input_length++] = c;
-            input_buffer[input_length] = 0;
+            input_length < sizeof(input) - 1) {
+            input[input_length++] = c;
+            input[input_length] = 0;
             set_status("KEYBOARD INPUT RECEIVED");
         }
     }
-
 }
 
 // ---------------- INPUT POLLING ----------------
 
-static void poll_input() {
+static bool poll_input() {
+    bool changed = false;
+
     while (inb(PS2::STATUS) & 1) {
         uint8_t status = inb(PS2::STATUS);
         uint8_t value = inb(PS2::DATA);
 
         if (status & 0x20) {
-            Mouse::process(value);
-            Desktop::mouse_event();
+            if (Mouse::process(value)) {
+                Desktop::mouse_event();
+                changed = true;
+            }
         } else {
             char c = Keyboard::process(value);
 
-            if (c)
+            if (c) {
                 Desktop::keyboard_event(c);
+                changed = true;
+            }
         }
     }
+
+    return changed;
 }
 
 // ---------------- KERNEL ENTRY ----------------
 
 extern "C" void kernel_main() {
 
-    // Initialize graphics.
     if (!Graphics::initialize()) {
         for (;;) {
-            asm volatile("hlt");
+            cpu_pause();
         }
     }
 
-    // Initialize desktop.
     Desktop::initialize();
-
-    // Initialize mouse and keyboard controller.
-    PS2::initialize();
-
     Mouse::initialize_position();
 
-    // First desktop frame.
+    PS2::initialize_mouse();
+
+    // Draw the desktop once.
     Desktop::render();
 
-    // Main kernel loop.
+    // Dirty-rendering loop.
+    // No full-screen redraw while the system is idle.
     for (;;) {
-        poll_input();
+        if (poll_input()) {
+            Desktop::render();
+        }
 
-        // Redraw after processing input.
-        Desktop::render();
-
-        pause_cpu();
+        cpu_pause();
     }
 }
