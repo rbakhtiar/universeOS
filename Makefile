@@ -1,105 +1,123 @@
 
-CXX := x86_64-elf-g++
-CC := x86_64-elf-gcc
-LD := x86_64-elf-g++
-NASM := nasm
-RUSTC := rustc
+CXX       := g++
+CC        := gcc
+NASM      := nasm
+RUSTC     := rustc
+XORRISO   := xorriso
 
-BUILD := build
-ISO_ROOT := $(BUILD)/iso_root
+BUILD     := build
+ISO_ROOT  := $(BUILD)/iso_root
 
-KERNEL := $(BUILD)/kernel.elf
-ISO := $(BUILD)/universeOS.iso
+KERNEL    := $(BUILD)/kernel.elf
+ISO       := $(BUILD)/universeOS.iso
+
+CPP_SRC   := kernel/kernel.cpp
+ASM_SRC   := kernel/arch.asm
+RUST_SRC  := kernel/rust_core.rs
+
+CPP_OBJ   := $(BUILD)/kernel.o
+ASM_OBJ   := $(BUILD)/arch.o
+RUST_OBJ  := $(BUILD)/rust_core.o
 
 LIMINE_DIR := limine-binary
-
-CPP_SRC := kernel/kernel.cpp
-ASM_SRC := kernel/arch.asm
-RUST_SRC := kernel/rust_core.rs
-
-CPP_OBJ := $(BUILD)/kernel.o
-ASM_OBJ := $(BUILD)/arch.o
-RUST_OBJ := $(BUILD)/rust_core.o
+LIMINE     := $(LIMINE_DIR)/limine
 
 CXXFLAGS := \
 	-std=c++20 \
+	-O2 \
+	-Wall \
+	-Wextra \
 	-ffreestanding \
 	-fno-exceptions \
 	-fno-rtti \
 	-fno-stack-protector \
 	-fno-pic \
 	-fno-pie \
-	-mno-red-zone \
+	-fno-threadsafe-statics \
+	-fno-use-cxa-atexit \
+	-m64 \
 	-mcmodel=kernel \
-	-mno-mmx \
-	-mno-sse \
-	-mno-sse2 \
-	-Wall \
-	-Wextra \
-	-O2
+	-mno-red-zone \
+	-I kernel
 
 RUSTFLAGS := \
-	--edition=2021 \
-	--crate-type=lib \
-	--emit=obj \
 	--target x86_64-unknown-none \
+	-C opt-level=2 \
 	-C panic=abort \
-	-C opt-level=2
+	-C relocation-model=static \
+	-C code-model=kernel
 
 LDFLAGS := \
-	-T kernel/linker.ld \
 	-nostdlib \
 	-static \
 	-no-pie \
-	-Wl,-z,max-page-size=0x1000
+	-Wl,--build-id=none \
+	-Wl,-z,max-page-size=0x1000 \
+	-Wl,-T,kernel/linker.ld
 
-.PHONY: all clean iso kernel
+.PHONY: all clean iso check
 
-all: iso
-
-kernel: $(KERNEL)
+all: $(ISO)
 
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(CPP_OBJ): $(CPP_SRC) | $(BUILD)
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c $(CPP_SRC) -o $(CPP_OBJ)
 
 $(ASM_OBJ): $(ASM_SRC) | $(BUILD)
-	$(NASM) -f elf64 $< -o $@
+	$(NASM) -f elf64 $(ASM_SRC) -o $(ASM_OBJ)
 
 $(RUST_OBJ): $(RUST_SRC) | $(BUILD)
-	$(RUSTC) $(RUSTFLAGS) -o $@ $<
+	$(RUSTC) $(RUSTFLAGS) --crate-type lib --emit=obj $(RUST_SRC) -o $(RUST_OBJ)
 
 $(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ)
-	$(LD) $(CXXFLAGS) $(LDFLAGS) \
-		$(ASM_OBJ) \
+	$(CXX) $(LDFLAGS) \
 		$(CPP_OBJ) \
+		$(ASM_OBJ) \
 		$(RUST_OBJ) \
-		-o $@
+		-lgcc \
+		-o $(KERNEL)
 
-iso: $(KERNEL)
-	rm -rf $(ISO_ROOT)
-	mkdir -p $(ISO_ROOT)/boot
+check:
+	@test -f $(KERNEL) || (echo "Kernel ELF is missing"; exit 1)
+	@test -f boot/limine.conf || (echo "boot/limine.conf is missing"; exit 1)
+	@test -f $(LIMINE_DIR)/limine-bios.sys || (echo "Limine BIOS files are missing"; exit 1)
+	@test -f $(LIMINE_DIR)/limine-bios-cd.bin || (echo "Limine BIOS CD image is missing"; exit 1)
+	@test -f $(LIMINE_DIR)/limine-uefi-cd.bin || (echo "Limine UEFI CD image is missing"; exit 1)
+
+iso: $(ISO)
+
+$(ISO): $(KERNEL)
+	mkdir -p $(ISO_ROOT)/boot/limine
+
 	cp $(KERNEL) $(ISO_ROOT)/boot/kernel.elf
-	cp boot/limine.conf $(ISO_ROOT)/limine.conf
-	cp $(LIMINE_DIR)/limine-bios.sys $(ISO_ROOT)/boot/
-	cp $(LIMINE_DIR)/limine-bios-cd.bin $(ISO_ROOT)/boot/
-	cp $(LIMINE_DIR)/limine-uefi-cd.bin $(ISO_ROOT)/boot/
+	cp boot/limine.conf $(ISO_ROOT)/boot/limine/limine.conf
 
-	xorriso -as mkisofs \
-		-b boot/limine-bios-cd.bin \
+	cp $(LIMINE_DIR)/limine-bios.sys $(ISO_ROOT)/boot/limine/
+	cp $(LIMINE_DIR)/limine-bios-cd.bin $(ISO_ROOT)/boot/limine/
+	cp $(LIMINE_DIR)/limine-uefi-cd.bin $(ISO_ROOT)/boot/limine/
+
+	$(XORRISO) -as mkisofs \
+		-R -r -J \
+		-b boot/limine/limine-bios-cd.bin \
 		-no-emul-boot \
 		-boot-load-size 4 \
 		-boot-info-table \
-		--efi-boot boot/limine-uefi-cd.bin \
+		--efi-boot boot/limine/limine-uefi-cd.bin \
 		-efi-boot-part \
 		--efi-boot-image \
 		--protective-msdos-label \
 		$(ISO_ROOT) \
 		-o $(ISO)
 
-	$(LIMINE_DIR)/limine bios-install $(ISO)
+	$(LIMINE) bios-install $(ISO)
+
+	@echo ""
+	@echo "=================================="
+	@echo "       UniverseOS ISO READY"
+	@echo "=================================="
+	@echo "Output: $(ISO)"
 
 clean:
 	rm -rf $(BUILD)
