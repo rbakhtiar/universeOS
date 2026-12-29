@@ -69,6 +69,10 @@ static inline void cpu_pause() {
     asm volatile("pause");
 }
 
+static inline void cpu_wait_for_interrupt() {
+    asm volatile("hlt" ::: "memory");
+}
+
 // ---------------- COLOR PALETTE ----------------
 
 namespace Color {
@@ -1243,7 +1247,7 @@ extern "C" void kernel_main() {
 
     /* Wait for real periodic PIT interrupts before entering the desktop loop. */
     while (universe::interrupts::timer_ticks() < 3)
-        asm volatile("hlt" ::: "memory");
+        cpu_wait_for_interrupt();
 
     universe_device_set_state("pit0", UNIVERSE_DEVICE_ONLINE);
     universe::serial::print("[UniverseOS] timer IRQ online; ticks=");
@@ -1253,10 +1257,10 @@ extern "C" void kernel_main() {
     // Dirty-rendering loop.
     // No full-screen redraw while the system is idle.
     for (;;) {
-        if (poll_input()) {
+        if (poll_input())
             Desktop::render();
-        }
 
-        cpu_pause();
+        /* PIT IRQ wakes the CPU every 10 ms while input remains polled. */
+        cpu_wait_for_interrupt();
     }
 }
