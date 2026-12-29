@@ -14,6 +14,7 @@
 #include "block.h"
 #include "ata_pio.h"
 #include "fat32.h"
+#include "gpt.h"
 #include "modules/module.h"
 #include "modules/core/module_registry/runtime.h"
 #include "kernel/interrupts.hpp"
@@ -1313,6 +1314,41 @@ extern "C" void kernel_main() {
     universe::serial::print("[UniverseOS] legacy ATA PIO devices=");
     universe::serial::print_dec(ata_count < 0 ? 0U : (uint64_t)ata_count);
     universe::serial::print("\n");
+    bool fat32_mounted = false;
+    if (ata_count > 0) {
+        for (uint32_t disk_index = 0;
+             disk_index < static_cast<uint32_t>(ata_count) && !fat32_mounted;
+             ++disk_index) {
+            uint32_t block_id = 0;
+            if (!universe_ata_pio_get_device_id(disk_index, &block_id))
+                continue;
+
+            if (universe_fat32_mount(block_id)) {
+                fat32_mounted = true;
+                break;
+            }
+            if (!universe_gpt_scan(block_id))
+                continue;
+
+            const uint32_t partition_count = universe_gpt_count();
+            for (uint32_t partition_index = 0;
+                 partition_index < partition_count && !fat32_mounted;
+                 ++partition_index) {
+                UniverseGptPartition partition = {};
+                if (!universe_gpt_get(partition_index, &partition) ||
+                    partition.last_lba < partition.first_lba)
+                    continue;
+                const uint64_t sectors =
+                    partition.last_lba - partition.first_lba + 1ULL;
+                fat32_mounted = universe_fat32_mount_partition(
+                    block_id, partition.first_lba, sectors) != 0;
+            }
+        }
+    }
+    universe::serial::print(fat32_mounted ?
+        "[UniverseOS] FAT32 volume mounted\n" :
+        "[UniverseOS] no mountable FAT32 volume found\n");
+
     universe::serial::print("[UniverseOS] PCI scan complete; devices=");
     universe::serial::print_dec(pci_count);
     universe::serial::print("\n");
