@@ -37,7 +37,7 @@ make test-memory
 echo "[4/19] Running virtual-memory manager tests..."
 make test-vmm
 
-echo "[6/19] Running process lifecycle tests..."
+echo "[5/19] Running process lifecycle tests..."
 make test-process
 
 echo "[6/19] Running kernel-heap tests..."
