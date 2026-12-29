@@ -13,3 +13,13 @@ save/restore user register frames, schedule processes, load ELF executables,
 or provide a system-call ABI. The address-space layer leaves mapped data-frame
 ownership with the caller, so future executable and anonymous-memory loaders
 must track and release their frames before process reaping.
+
+
+## Process-owned user pages
+
+Processes can allocate zeroed physical pages and map them into their own user
+address spaces. The manager tracks every page allocated through this API,
+supports explicit unmap/free, and releases remaining tracked frames when a
+zombie is reaped. Children of an exiting process are reparented to the kernel
+so they remain waitable. Direct VMM mappings made outside the process API stay
+caller-owned and are not silently freed by the process manager.
