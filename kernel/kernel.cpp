@@ -10,6 +10,7 @@
 #include "drivers/ps2.h"
 #include "device.h"
 #include "modules/module.h"
+#include "modules/core/module_registry/runtime.h"
 #include "kernel/interrupts.hpp"
 #include "kernel/serial.hpp"
 
@@ -1300,6 +1301,38 @@ extern "C" void kernel_main() {
     universe_device_set_state("pit0", UNIVERSE_DEVICE_ONLINE);
     universe::serial::print("[UniverseOS] timer IRQ online; ticks=");
     universe::serial::print_dec(universe::interrupts::timer_ticks());
+    universe::serial::print("\n");
+
+    if (!universe_module_runtime_init() ||
+        !universe_module_runtime_register("core.boot", &universe_module_ops_core_boot) ||
+        !universe_module_runtime_register("core.module_registry", &universe_module_ops_core_module_registry) ||
+        !universe_module_runtime_register("core.interrupts", &universe_module_ops_core_interrupts) ||
+        !universe_module_runtime_register("core.clock", &universe_module_ops_core_clock) ||
+        !universe_module_runtime_register("core.scheduler", &universe_module_ops_core_scheduler) ||
+        !universe_module_runtime_register("memory.physical", &universe_module_ops_memory_physical) ||
+        !universe_module_runtime_register("memory.virtual", &universe_module_ops_memory_virtual) ||
+        !universe_module_runtime_register("memory.heap", &universe_module_ops_memory_heap) ||
+        !universe_module_runtime_register("storage.ramfs", &universe_module_ops_storage_ramfs) ||
+        !universe_module_runtime_register("drivers.ps2", &universe_module_ops_drivers_ps2) ||
+        !universe_module_runtime_start_all()) {
+        universe::serial::print("[UniverseOS] module runtime startup failed\n");
+        for (;;) cpu_pause();
+    }
+
+    const size_t runtime_ready =
+        universe_module_runtime_count(UNIVERSE_MODULE_RUNTIME_READY);
+    const size_t runtime_bound =
+        universe_module_runtime_bound_count();
+
+    if (runtime_ready != 10 || runtime_bound != 10) {
+        universe::serial::print("[UniverseOS] module runtime validation failed\n");
+        for (;;) cpu_pause();
+    }
+
+    universe::serial::print("[UniverseOS] module runtime online; ready=");
+    universe::serial::print_dec(runtime_ready);
+    universe::serial::print("/");
+    universe::serial::print_dec(module_count);
     universe::serial::print("\n");
 
     // Dirty-rendering loop.

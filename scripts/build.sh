@@ -16,10 +16,10 @@ for tool in "${REQUIRED[@]}"; do
     }
 done
 
-echo "[1/10] Installing the freestanding Rust target..."
+echo "[1/11] Installing the freestanding Rust target..."
 rustup target add x86_64-unknown-none
 
-echo "[2/10] Preparing Limine..."
+echo "[2/11] Preparing Limine..."
 if [[ ! -x limine-binary/limine ||
       ! -f limine-binary/limine-bios.sys ||
       ! -f limine-binary/limine-bios-cd.bin ||
@@ -31,22 +31,25 @@ if [[ ! -x limine-binary/limine ||
     make -C limine-binary
 fi
 
-echo "[3/10] Running memory-manager tests..."
+echo "[3/11] Running memory-manager tests..."
 make test-memory
 
-echo "[4/10] Running kernel-heap tests..."
+echo "[4/11] Running kernel-heap tests..."
 make test-heap
 
-echo "[5/10] Running virtual-filesystem tests..."
+echo "[5/11] Running virtual-filesystem tests..."
 make test-vfs
 
-echo "[6/10] Running device-registry tests..."
+echo "[6/11] Running device-registry tests..."
 make test-device
 
-echo "[7/10] Verifying 100-module catalogue..."
+echo "[7/11] Verifying 100-module catalogue..."
 make test-module-catalog
 
-echo "[8/10] Building bootable ISO..."
+echo "[8/11] Testing module dependency runtime..."
+make test-module-runtime
+
+echo "[9/11] Building bootable ISO..."
 make clean
 make all
 
@@ -56,11 +59,11 @@ if [[ ! -s "$ISO" ]]; then
     exit 1
 fi
 
-echo "[9/10] Preparing release artifact..."
+echo "[10/11] Preparing release artifact..."
 mkdir -p dist
 cp "$ISO" dist/UniverseOS.iso
 
-echo "[10/10] Generating and verifying release metadata..."
+echo "[11/11] Generating and verifying release metadata..."
 ruby tools/release/manifest.rb dist/UniverseOS.iso
 ruby tools/release/verify.rb
 

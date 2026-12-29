@@ -204,3 +204,7 @@ extern "C" void universe_irq_dispatch(InterruptFrame* frame) {
     if (vector >= 32 && vector <= 47)
         asm volatile("outb %0, %1" : : "a"(static_cast<uint8_t>(0x20)), "Nd"(static_cast<uint16_t>(0x20)));
 }
+
+extern "C" uint64_t universe_interrupt_timer_ticks(void) {
+    return universe::interrupts::timer_ticks();
+}

@@ -14,6 +14,7 @@ UniverseOS is an early-stage, freestanding x86-64 operating-system project built
 - Cooperative single-core kernel tasks with private stacks.
 - Bounded RAM filesystem with directories and multi-page file reads/writes.
 - PS/2 polling driver and a small generic device registry.
+- Static module runtime with dependency ordering, lifecycle hooks, self-tests, failure tracking, and safe shutdown checks.
 - Host-side tests and a QEMU boot smoke test in GitHub Actions.
 
 ## Important limitations
@@ -52,3 +53,16 @@ The development desktop includes a small command line for system information and
 ## 100-module architecture
 
 The development branch includes exactly 100 module directories across 10 subsystem groups under `kernel/modules/`. Each directory contains a compiled C descriptor and a module README with its role, source reference, implementation status, and next milestone. The build verifies descriptor count, unique IDs, each folder's README/source pair, descriptor paths, status consistency, and active source references; the kernel reports the catalogue at boot. **This is an architecture catalogue, not 100 completed OS features.** Active entries point to current kernel code, experimental entries point to prototypes, and planned entries are explicit future work.
+
+## Module runtime
+
+The 100-folder catalogue is now backed by a static module runtime. Ten linked
+kernel services currently provide runtime operation hooks and boot-time
+self-tests: boot, module registry, interrupts, clock, cooperative scheduler,
+physical memory, virtual memory, heap, RAM filesystem, and PS/2 input. The
+runtime resolves dependencies, detects cycles, records failures, and refuses
+to stop a dependency while a dependent module is still running.
+
+The remaining catalogue entries are not claimed as implemented. Planned
+modules have no executable registration, and experimental entries remain
+separate from the ten modules currently exercised by the runtime.

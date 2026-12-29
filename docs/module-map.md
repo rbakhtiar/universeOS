@@ -112,3 +112,13 @@ Exactly 100 module folders are tracked under `kernel/modules/`, in 10 subsystem 
 - **PLANNED:** design catalogue only; the feature is not implemented.
 
 All 100 folders contain a `module.c` descriptor and a local `README.md`. These descriptors are metadata; they do not dynamically load drivers or activate planned features.
+
+## Runtime execution status
+
+The module catalogue is a static build-time index, not a dynamic binary loader.
+The static runtime currently binds ten implemented kernel services to lifecycle
+hooks and boot-time self-tests: `core.boot`, `core.module_registry`,
+`core.interrupts`, `core.clock`, `core.scheduler`, `memory.physical`,
+`memory.virtual`, `memory.heap`, `storage.ramfs`, and `drivers.ps2`.
+Other folders remain experimental or planned according to their descriptor
+status; a folder existing does not mean the feature is finished.

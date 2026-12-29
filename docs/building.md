@@ -60,3 +60,10 @@ The kernel tree includes 100 subsystem module folders under `kernel/modules/`. C
 This target runs `scripts/verify-module-tree.py` to verify all 100 physical module folders and then compiles/runs the descriptor catalogue test.
 
 A passing catalogue test confirms metadata consistency only; it does not imply all listed subsystems are implemented.
+
+## Module runtime tests
+
+The build runs `make test-module-runtime`. These tests verify dependency
+ordering, idempotent startup, planned-module rejection, failure propagation,
+cycle detection, and dependency-safe shutdown. The QEMU boot test also checks
+that the ten linked module implementations complete their self-tests.
