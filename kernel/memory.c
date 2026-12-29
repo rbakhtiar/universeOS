@@ -1,83 +1,171 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define UNIVERSE_PAGE_SIZE 4096ULL
-#define UNIVERSE_MAX_PAGES 32768ULL
-#define UNIVERSE_BITMAP_SIZE (UNIVERSE_MAX_PAGES / 8ULL)
+#include "memory.h"
 
-static uint8_t page_bitmap[UNIVERSE_BITMAP_SIZE];
-static uint64_t total_pages = UNIVERSE_MAX_PAGES;
+/*
+ * Early physical page-frame allocator.
+ *
+ * The allocator manages physical frames below 64 GiB. Two bitmaps are used:
+ * - usable_bitmap: frames supplied as usable by the bootloader memory map.
+ * - allocated_bitmap: frames currently allocated or not available.
+ *
+ * It deliberately returns physical addresses only. Do not dereference them
+ * until a physical-memory direct map / HHDM is implemented.
+ */
+#define UNIVERSE_PAGE_SIZE 4096ULL
+#define UNIVERSE_MAX_PHYSICAL_MEMORY (64ULL * 1024ULL * 1024ULL * 1024ULL)
+#define UNIVERSE_MAX_PAGES (UNIVERSE_MAX_PHYSICAL_MEMORY / UNIVERSE_PAGE_SIZE)
+#define UNIVERSE_BITMAP_SIZE ((UNIVERSE_MAX_PAGES + 7ULL) / 8ULL)
+
+static uint8_t usable_bitmap[UNIVERSE_BITMAP_SIZE];
+static uint8_t allocated_bitmap[UNIVERSE_BITMAP_SIZE];
+
+static uint64_t managed_pages = 0;
 static uint64_t free_pages = 0;
+static uint64_t next_search_page = 1;
 static int memory_ready = 0;
 
-static void bitmap_set(uint64_t page) {
-    page_bitmap[page / 8] |= (uint8_t)(1U << (page % 8));
+static void bit_set(uint8_t *bitmap, uint64_t page) {
+    bitmap[page / 8ULL] |= (uint8_t)(1U << (page % 8ULL));
 }
 
-static void bitmap_clear(uint64_t page) {
-    page_bitmap[page / 8] &= (uint8_t)~(1U << (page % 8));
+static void bit_clear(uint8_t *bitmap, uint64_t page) {
+    bitmap[page / 8ULL] &= (uint8_t)~(1U << (page % 8ULL));
 }
 
-static int bitmap_test(uint64_t page) {
-    return (page_bitmap[page / 8] >> (page % 8)) & 1U;
+static int bit_test(const uint8_t *bitmap, uint64_t page) {
+    return (bitmap[page / 8ULL] >> (page % 8ULL)) & 1U;
+}
+
+static uint64_t saturating_add(uint64_t left, uint64_t right) {
+    if (right > UINT64_MAX - left)
+        return UINT64_MAX;
+    return left + right;
+}
+
+static uint64_t clamp_page(uint64_t page) {
+    return page > UNIVERSE_MAX_PAGES ? UNIVERSE_MAX_PAGES : page;
 }
 
 void universe_memory_init(void) {
-    for (uint64_t i = 0; i < UNIVERSE_BITMAP_SIZE; ++i)
-        page_bitmap[i] = 0xFF;
+    for (uint64_t i = 0; i < UNIVERSE_BITMAP_SIZE; ++i) {
+        usable_bitmap[i] = 0;
+        allocated_bitmap[i] = 0xFF;
+    }
 
+    managed_pages = 0;
     free_pages = 0;
+    next_search_page = 1; /* Physical page zero is never allocated. */
     memory_ready = 1;
 }
 
-/* Mark a physical memory range as usable. */
+/*
+ * Add only ranges explicitly identified as usable by the bootloader.
+ * Partial pages at the beginning or end are excluded.
+ */
 void universe_memory_add_region(uint64_t address, uint64_t length) {
     if (!memory_ready || length == 0)
         return;
 
-    uint64_t first = (address + UNIVERSE_PAGE_SIZE - 1) /
-                     UNIVERSE_PAGE_SIZE;
-    uint64_t end = (address + length) / UNIVERSE_PAGE_SIZE;
+    uint64_t end_address = saturating_add(address, length);
+    if (end_address <= address)
+        return;
 
-    if (end > total_pages)
-        end = total_pages;
+    uint64_t first_page = address / UNIVERSE_PAGE_SIZE;
+    if ((address % UNIVERSE_PAGE_SIZE) != 0)
+        ++first_page;
 
-    for (uint64_t page = first; page < end; ++page) {
-        if (bitmap_test(page)) {
-            bitmap_clear(page);
+    uint64_t end_page = end_address / UNIVERSE_PAGE_SIZE;
+
+    if (first_page < 1)
+        first_page = 1;
+
+    first_page = clamp_page(first_page);
+    end_page = clamp_page(end_page);
+
+    if (first_page >= end_page)
+        return;
+
+    for (uint64_t page = first_page; page < end_page; ++page) {
+        if (!bit_test(usable_bitmap, page)) {
+            bit_set(usable_bitmap, page);
+            bit_clear(allocated_bitmap, page);
+            ++managed_pages;
             ++free_pages;
         }
     }
+
+    if (first_page < next_search_page)
+        next_search_page = first_page;
 }
 
-/* Reserve pages used by the kernel, bootloader, or hardware. */
+/*
+ * Remove a range from allocator ownership. This is intended for reservations
+ * made after usable regions have been added.
+ */
 void universe_memory_reserve(uint64_t address, uint64_t length) {
     if (!memory_ready || length == 0)
         return;
 
-    uint64_t first = address / UNIVERSE_PAGE_SIZE;
-    uint64_t end = (address + length + UNIVERSE_PAGE_SIZE - 1) /
-                   UNIVERSE_PAGE_SIZE;
+    uint64_t end_address = saturating_add(address, length);
+    if (end_address <= address)
+        return;
 
-    if (end > total_pages)
-        end = total_pages;
+    uint64_t first_page = address / UNIVERSE_PAGE_SIZE;
+    uint64_t end_page;
 
-    for (uint64_t page = first; page < end; ++page) {
-        if (!bitmap_test(page)) {
-            bitmap_set(page);
-            if (free_pages > 0)
+    if (end_address >= UNIVERSE_MAX_PHYSICAL_MEMORY) {
+        end_page = UNIVERSE_MAX_PAGES;
+    } else {
+        end_page = end_address / UNIVERSE_PAGE_SIZE;
+        if ((end_address % UNIVERSE_PAGE_SIZE) != 0)
+            ++end_page;
+    }
+
+    if (first_page < 1)
+        first_page = 1;
+
+    first_page = clamp_page(first_page);
+    end_page = clamp_page(end_page);
+
+    if (first_page >= end_page)
+        return;
+
+    for (uint64_t page = first_page; page < end_page; ++page) {
+        if (bit_test(usable_bitmap, page)) {
+            bit_clear(usable_bitmap, page);
+            --managed_pages;
+
+            if (!bit_test(allocated_bitmap, page))
                 --free_pages;
         }
+
+        bit_set(allocated_bitmap, page);
     }
+
+    if (first_page < next_search_page)
+        next_search_page = first_page;
 }
 
+/* Return a 4 KiB-aligned physical address, or zero when exhausted. */
 uint64_t universe_page_alloc(void) {
     if (!memory_ready || free_pages == 0)
         return 0;
 
-    for (uint64_t page = 1; page < total_pages; ++page) {
-        if (!bitmap_test(page)) {
-            bitmap_set(page);
+    for (uint64_t examined = 0; examined < UNIVERSE_MAX_PAGES - 1ULL; ++examined) {
+        uint64_t page = next_search_page;
+
+        ++next_search_page;
+        if (next_search_page >= UNIVERSE_MAX_PAGES)
+            next_search_page = 1;
+
+        if (page == 0)
+            continue;
+
+        if (bit_test(usable_bitmap, page) &&
+            !bit_test(allocated_bitmap, page)) {
+            bit_set(allocated_bitmap, page);
             --free_pages;
             return page * UNIVERSE_PAGE_SIZE;
         }
@@ -86,25 +174,33 @@ uint64_t universe_page_alloc(void) {
     return 0;
 }
 
+/* Free only frames that this allocator currently owns and has allocated. */
 int universe_page_free(uint64_t address) {
     if (!memory_ready || address == 0 ||
-        address % UNIVERSE_PAGE_SIZE != 0)
+        (address % UNIVERSE_PAGE_SIZE) != 0)
         return 0;
 
     uint64_t page = address / UNIVERSE_PAGE_SIZE;
 
-    if (page >= total_pages || !bitmap_test(page))
+    if (page >= UNIVERSE_MAX_PAGES ||
+        !bit_test(usable_bitmap, page) ||
+        !bit_test(allocated_bitmap, page))
         return 0;
 
-    bitmap_clear(page);
+    bit_clear(allocated_bitmap, page);
     ++free_pages;
+
+    if (page < next_search_page)
+        next_search_page = page;
+
     return 1;
 }
 
 uint64_t universe_memory_free_pages(void) {
-    return free_pages;
+    return memory_ready ? free_pages : 0;
 }
 
+/* Number of pages currently managed, not the machine's installed RAM total. */
 uint64_t universe_memory_total_pages(void) {
-    return total_pages;
+    return memory_ready ? managed_pages : 0;
 }

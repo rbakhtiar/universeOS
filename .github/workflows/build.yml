@@ -30,6 +30,9 @@ jobs:
             git \
             make
 
+      - name: Test physical memory allocator
+        run: make test-memory
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:

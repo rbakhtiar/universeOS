@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <limine.h>
+#include "memory.h"
 
 // ============================================================
 // UNIVERSEOS KERNEL
@@ -32,6 +33,12 @@ static volatile uint64_t base_revision[3] = {
 USED SECTION(".limine_requests")
 static volatile struct limine_framebuffer_request framebuffer_request = {
     .id = LIMINE_FRAMEBUFFER_REQUEST,
+    .revision = 0
+};
+
+USED SECTION(".limine_requests")
+static volatile struct limine_memmap_request memory_map_request = {
+    .id = LIMINE_MEMMAP_REQUEST,
     .revision = 0
 };
 
@@ -781,6 +788,26 @@ static bool poll_input() {
     return changed;
 }
 
+// ---------------- PHYSICAL MEMORY INITIALIZATION ----------------
+
+static bool initialize_physical_memory() {
+    limine_memmap_response* response = memory_map_request.response;
+
+    if (!response || !response->entries || response->entry_count == 0)
+        return false;
+
+    universe_memory_init();
+
+    for (uint64_t i = 0; i < response->entry_count; ++i) {
+        limine_memmap_entry* entry = response->entries[i];
+
+        if (entry && entry->type == LIMINE_MEMMAP_USABLE)
+            universe_memory_add_region(entry->base, entry->length);
+    }
+
+    return universe_memory_total_pages() != 0;
+}
+
 // ---------------- KERNEL ENTRY ----------------
 
 extern "C" void kernel_main() {
@@ -791,7 +818,14 @@ extern "C" void kernel_main() {
         }
     }
 
+    if (!initialize_physical_memory()) {
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
     Desktop::initialize();
+    Desktop::set_status("PHYSICAL MEMORY ONLINE");
     Mouse::initialize_position();
 
     PS2::initialize_mouse();

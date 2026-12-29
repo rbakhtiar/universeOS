@@ -20,10 +20,12 @@ ISO    := $(BUILD)/universeOS.iso
 CPP_SRC  := kernel/kernel.cpp
 ASM_SRC  := kernel/arch.asm
 RUST_SRC := kernel/rust_core.rs
+MEMORY_SRC := kernel/memory.c
 
 CPP_OBJ  := $(BUILD)/kernel.o
 ASM_OBJ  := $(BUILD)/arch.o
 RUST_OBJ := $(BUILD)/rust_core.o
+MEMORY_OBJ := $(BUILD)/memory.o
 
 CXXFLAGS := \
 	-std=c++20 \
@@ -44,6 +46,22 @@ CXXFLAGS := \
 	-I$(INCLUDE) \
 	-Ikernel
 
+CFLAGS := \
+	-std=c11 \
+	-O2 \
+	-Wall \
+	-Wextra \
+	-Werror \
+	-ffreestanding \
+	-fno-builtin \
+	-fno-stack-protector \
+	-fno-pic \
+	-fno-pie \
+	-m64 \
+	-mcmodel=kernel \
+	-mno-red-zone \
+	-Ikernel
+
 RUSTFLAGS := \
 	--target x86_64-unknown-none \
 	-C opt-level=2 \
@@ -59,7 +77,7 @@ LDFLAGS := \
 	-Wl,-z,max-page-size=0x1000 \
 	-Wl,-T,kernel/linker.ld
 
-.PHONY: all clean iso check
+.PHONY: all clean iso check test-memory
 
 all: $(ISO)
 
@@ -81,8 +99,11 @@ $(LIMINE_HEADER): | $(INCLUDE)
 		-o "$@"; \
 	fi
 
-$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp $(LIMINE_HEADER) | $(BUILD)
+$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/memory.h $(LIMINE_HEADER) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(CPP_SRC) -o $(CPP_OBJ)
+
+$(MEMORY_OBJ): $(MEMORY_SRC) kernel/memory.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $(MEMORY_SRC) -o $(MEMORY_OBJ)
 
 $(ASM_OBJ): $(ASM_SRC) | $(BUILD)
 	$(NASM) -f elf64 $(ASM_SRC) -o $(ASM_OBJ)
@@ -94,13 +115,19 @@ $(RUST_OBJ): $(RUST_SRC) | $(BUILD)
 		$(RUST_SRC) \
 		-o $(RUST_OBJ)
 
-$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ)
+$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MEMORY_OBJ)
 	$(CXX) $(LDFLAGS) \
 		$(CPP_OBJ) \
 		$(ASM_OBJ) \
 		$(RUST_OBJ) \
+		$(MEMORY_OBJ) \
 		-lgcc \
 		-o $(KERNEL)
+
+test-memory: | $(BUILD)
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel \
+		kernel/memory.c tests/memory_test.c -o $(BUILD)/memory-tests
+	$(BUILD)/memory-tests
 
 check: $(KERNEL)
 	@test -f boot/limine.conf || \
