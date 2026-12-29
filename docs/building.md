@@ -57,4 +57,6 @@ The kernel tree includes 100 subsystem module folders under `kernel/modules/`. C
 
     make test-module-catalog
 
+This target runs `scripts/verify-module-tree.py` to verify all 100 physical module folders and then compiles/runs the descriptor catalogue test.
+
 A passing catalogue test confirms metadata consistency only; it does not imply all listed subsystems are implemented.

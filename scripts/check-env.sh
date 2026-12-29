@@ -15,6 +15,7 @@ REQUIRED=(
     xorriso
     curl
     ruby
+    python3
 )
 
 MISSING=0

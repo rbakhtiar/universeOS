@@ -8,7 +8,7 @@ echo "================================"
 echo "       universeOS BUILDER"
 echo "================================"
 
-REQUIRED=(git make gcc g++ nasm rustc rustup xorriso curl ruby)
+REQUIRED=(git make gcc g++ nasm rustc rustup xorriso curl ruby python3)
 for tool in "${REQUIRED[@]}"; do
     command -v "$tool" >/dev/null 2>&1 || {
         echo "Missing dependency: $tool"

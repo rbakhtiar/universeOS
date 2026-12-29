@@ -207,6 +207,7 @@ test-device: | $(BUILD)
 	$(BUILD)/device-tests
 
 test-module-catalog: | $(BUILD)
+	python3 scripts/verify-module-tree.py
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel/modules \
 		kernel/modules/catalog.c $(MODULE_SRC) tests/module_catalog_test.c \
 		-o $(BUILD)/module-catalog-tests
