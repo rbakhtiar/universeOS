@@ -24,6 +24,7 @@ MEMORY_SRC := kernel/memory.c
 HEAP_SRC := kernel/heap.c
 VMM_SRC := kernel/vmm.c
 TASK_SRC := kernel/task.c
+PROCESS_SRC := kernel/process.c
 VFS_SRC := kernel/vfs.c
 PS2_SRC := kernel/drivers/ps2.c
 DEVICE_SRC := kernel/device.c
@@ -44,6 +45,7 @@ MEMORY_OBJ := $(BUILD)/memory.o
 HEAP_OBJ := $(BUILD)/heap.o
 VMM_OBJ := $(BUILD)/vmm.o
 TASK_OBJ := $(BUILD)/task.o
+PROCESS_OBJ := $(BUILD)/process.o
 VFS_OBJ := $(BUILD)/vfs.o
 PS2_OBJ := $(BUILD)/ps2.o
 DEVICE_OBJ := $(BUILD)/device.o
@@ -115,7 +117,7 @@ LDFLAGS := \
 	-Wl,-z,max-page-size=0x1000 \
 	-Wl,-T,kernel/linker.ld
 
-.PHONY: all clean iso check test test-memory test-heap test-vmm test-vfs test-device test-pci test-interrupts test-task test-block test-gpt test-ramdisk test-module-catalog test-module-runtime
+.PHONY: all clean iso check test test-memory test-heap test-vmm test-vfs test-device test-pci test-interrupts test-task test-process test-block test-gpt test-ramdisk test-module-catalog test-module-runtime
 
 all: $(ISO)
 
@@ -151,6 +153,9 @@ $(VMM_OBJ): $(VMM_SRC) kernel/vmm.h kernel/memory.h | $(BUILD)
 
 $(TASK_OBJ): $(TASK_SRC) kernel/task.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $(TASK_SRC) -o $(TASK_OBJ)
+
+$(PROCESS_OBJ): $(PROCESS_SRC) kernel/process.h kernel/vmm.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $(PROCESS_SRC) -o $(PROCESS_OBJ)
 
 $(VFS_OBJ): $(VFS_SRC) kernel/vfs.h kernel/memory.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $(VFS_SRC) -o $(VFS_OBJ)
@@ -197,7 +202,7 @@ $(RUST_OBJ): $(RUST_SRC) | $(BUILD)
 		$(RUST_SRC) \
 		-o $(RUST_OBJ)
 
-$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MODULE_CATALOG_OBJ) $(MODULE_OBJ) $(MODULE_CODE_OBJ) $(MEMORY_OBJ) $(HEAP_OBJ) $(VMM_OBJ) $(TASK_OBJ) $(VFS_OBJ) $(PS2_OBJ) $(DEVICE_OBJ) $(PCI_OBJ) $(BLOCK_OBJ) $(GPT_OBJ) $(RAMDISK_OBJ) $(INTERRUPTS_OBJ) $(SERIAL_OBJ)
+$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MODULE_CATALOG_OBJ) $(MODULE_OBJ) $(MODULE_CODE_OBJ) $(MEMORY_OBJ) $(HEAP_OBJ) $(VMM_OBJ) $(TASK_OBJ) $(PROCESS_OBJ) $(VFS_OBJ) $(PS2_OBJ) $(DEVICE_OBJ) $(PCI_OBJ) $(BLOCK_OBJ) $(GPT_OBJ) $(RAMDISK_OBJ) $(INTERRUPTS_OBJ) $(SERIAL_OBJ)
 	$(CXX) $(LDFLAGS) \
 		$(CPP_OBJ) \
 		$(ASM_OBJ) \
@@ -209,6 +214,7 @@ $(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MODULE_CATALOG_OBJ) $(MODULE_OBJ)
 		$(HEAP_OBJ) \
 		$(VMM_OBJ) \
 		$(TASK_OBJ) \
+		$(PROCESS_OBJ) \
 		$(VFS_OBJ) \
 		$(PS2_OBJ) \
 		$(DEVICE_OBJ) \
@@ -262,6 +268,12 @@ test-task: | $(BUILD)
 		kernel/task.c tests/task_test.c -o $(BUILD)/task-tests
 	$(BUILD)/task-tests
 
+test-process: | $(BUILD)
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DUNIVERSE_VMM_TEST -Ikernel \
+		kernel/memory.c kernel/vmm.c kernel/process.c tests/process_test.c \
+		-o $(BUILD)/process-tests
+	$(BUILD)/process-tests
+
 test-block: | $(BUILD)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DUNIVERSE_BLOCK_TEST -Ikernel \
 		kernel/block.c tests/block_test.c -o $(BUILD)/block-tests
@@ -292,7 +304,7 @@ test-module-runtime: | $(BUILD)
 		tests/module_runtime_test.c -o $(BUILD)/module-runtime-tests
 	$(BUILD)/module-runtime-tests
 
-test: test-memory test-heap test-vmm test-vfs test-device test-pci test-interrupts test-task test-block test-gpt test-ramdisk test-module-catalog test-module-runtime
+test: test-memory test-heap test-vmm test-process test-vfs test-device test-pci test-interrupts test-task test-block test-gpt test-ramdisk test-module-catalog test-module-runtime
 
 check: $(KERNEL)
 	@test -f boot/limine.conf || \
