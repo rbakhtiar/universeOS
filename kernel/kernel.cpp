@@ -7,6 +7,7 @@
 #include "vmm.h"
 #include "task.h"
 #include "vfs.h"
+#include "drivers/ps2.h"
 #include "kernel/interrupts.hpp"
 #include "kernel/serial.hpp"
 
@@ -60,17 +61,7 @@ static volatile uint64_t requests_end[2] = {
     0x9572709f31764c62
 };
 
-// ---------------- HARDWARE I/O ----------------
-
-static inline uint8_t inb(uint16_t port) {
-    uint8_t value;
-    asm volatile("inb %1, %0" : "=a"(value) : "Nd"(port));
-    return value;
-}
-
-static inline void outb(uint16_t port, uint8_t value) {
-    asm volatile("outb %0, %1" : : "a"(value), "Nd"(port));
-}
+// ---------------- CPU RELAXATION ----------------
 
 static inline void cpu_pause() {
     asm volatile("pause");
@@ -262,78 +253,6 @@ namespace Graphics {
                 x += 6 * scale;
             }
         }
-    }
-}
-
-// ---------------- PS/2 CONTROLLER ----------------
-
-namespace PS2 {
-
-    constexpr uint16_t DATA = 0x60;
-    constexpr uint16_t STATUS = 0x64;
-    constexpr uint16_t COMMAND = 0x64;
-
-    static bool wait_input() {
-        for (int i = 0; i < 100000; i++) {
-            if (!(inb(STATUS) & 2))
-                return true;
-            cpu_pause();
-        }
-        return false;
-    }
-
-    static bool wait_output() {
-        for (int i = 0; i < 100000; i++) {
-            if (inb(STATUS) & 1)
-                return true;
-            cpu_pause();
-        }
-        return false;
-    }
-
-    static void command(uint8_t value) {
-        if (wait_input())
-            outb(COMMAND, value);
-    }
-
-    static void write(uint8_t value) {
-        if (wait_input())
-            outb(DATA, value);
-    }
-
-    static bool read(uint8_t& value) {
-        if (!wait_output())
-            return false;
-
-        value = inb(DATA);
-        return true;
-    }
-
-    static void mouse_write(uint8_t value) {
-        command(0xD4);
-        write(value);
-    }
-
-    static bool initialize_mouse() {
-        command(0xA8);
-
-        mouse_write(0xF5);
-        uint8_t response;
-
-        if (!read(response))
-            return false;
-
-        mouse_write(0xF6);
-
-        if (!read(response))
-            return false;
-
-        mouse_write(0xF4);
-
-        if (!read(response))
-            return false;
-
-        return true;
     }
 }
 
@@ -777,19 +696,17 @@ namespace Desktop {
 
 static bool poll_input() {
     bool changed = false;
+    uint8_t source = 0;
+    uint8_t value = 0;
 
-    while (inb(PS2::STATUS) & 1) {
-        uint8_t status = inb(PS2::STATUS);
-        uint8_t value = inb(PS2::DATA);
-
-        if (status & 0x20) {
+    while (universe_ps2_poll(&source, &value)) {
+        if (source) {
             if (Mouse::process(value)) {
                 Desktop::mouse_event();
                 changed = true;
             }
         } else {
             char c = Keyboard::process(value);
-
             if (c) {
                 Desktop::keyboard_event(c);
                 changed = true;
@@ -1017,7 +934,10 @@ extern "C" void kernel_main() {
     Desktop::set_status("KERNEL HEAP ONLINE");
     Mouse::initialize_position();
 
-    PS2::initialize_mouse();
+    if (universe_ps2_initialize_mouse())
+        universe::serial::print("[UniverseOS] PS/2 mouse driver ready\n");
+    else
+        universe::serial::print("[UniverseOS] PS/2 mouse unavailable; keyboard polling remains active\n");
 
     // Draw the desktop once.
     Desktop::render();

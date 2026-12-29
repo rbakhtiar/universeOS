@@ -40,3 +40,7 @@ A small round-robin cooperative scheduler now supports up to eight kernel tasks,
 ## In-memory filesystem
 
 UniverseOS now includes a bounded RAM filesystem with a root directory, nested directories, regular files, absolute-path lookup, and offset-based read/write operations. File data is stored in zeroed 4 KiB physical pages and accessed through the HHDM; each file is limited to 64 KiB and the metadata table supports up to 128 nodes. The implementation rejects dot/dot-dot path components and does not yet provide persistence, block-device I/O, permissions, mounts, symlinks, or a general VFS driver interface. Host tests exercise nested paths, rejection cases, multi-page reads/writes, offsets, and size limits; the QEMU boot test creates and verifies a small file.
+
+## PS/2 input driver module
+
+The legacy PS/2 controller code is separated from the desktop into `kernel/drivers/ps2.c`. The driver owns controller I/O, bounded wait loops, mouse initialization/acknowledgement, and keyboard-versus-auxiliary byte routing. The desktop retains keyboard scan-code translation and mouse packet interpretation, but polls through the driver API rather than directly issuing port I/O. This remains a polling driver; keyboard and mouse IRQ handlers, USB HID, hot-plug, and a general device/bus manager remain future work.
