@@ -170,6 +170,8 @@ isr_stub_table:
     dq isr31
 
 
+SECTION .text
+
 ; ---------------------------------------------------------------------------
 ; Legacy PIC hardware IRQ entry points (vectors 32-47).
 ; Each entry pushes a synthetic error code and its vector number.
