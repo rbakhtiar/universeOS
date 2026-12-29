@@ -107,7 +107,7 @@ LDFLAGS := \
 	-Wl,-z,max-page-size=0x1000 \
 	-Wl,-T,kernel/linker.ld
 
-.PHONY: all clean iso check test test-memory test-heap test-vfs test-device test-module-catalog test-module-runtime
+.PHONY: all clean iso check test test-memory test-heap test-vmm test-vfs test-device test-module-catalog test-module-runtime
 
 all: $(ISO)
 
@@ -207,6 +207,11 @@ test-heap: | $(BUILD)
 		kernel/memory.c kernel/heap.c tests/heap_test.c -o $(BUILD)/heap-tests
 	$(BUILD)/heap-tests
 
+test-vmm: | $(BUILD)
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DUNIVERSE_VMM_TEST -Ikernel \
+		kernel/memory.c kernel/vmm.c tests/vmm_test.c -o $(BUILD)/vmm-tests
+	$(BUILD)/vmm-tests
+
 test-vfs: | $(BUILD)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel \
 		kernel/memory.c kernel/vfs.c tests/vfs_test.c -o $(BUILD)/vfs-tests
@@ -232,7 +237,7 @@ test-module-runtime: | $(BUILD)
 		tests/module_runtime_test.c -o $(BUILD)/module-runtime-tests
 	$(BUILD)/module-runtime-tests
 
-test: test-memory test-heap test-vfs test-device test-module-catalog test-module-runtime
+test: test-memory test-heap test-vmm test-vfs test-device test-module-catalog test-module-runtime
 
 check: $(KERNEL)
 	@test -f boot/limine.conf || \
