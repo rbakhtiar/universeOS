@@ -67,7 +67,9 @@ static void test_map_translate_protect_and_unmap(void) {
     const uint64_t va = 0x0000001234500000ULL;
     const uint64_t pa = universe_page_alloc_zero();
     assert(pa != 0);
-    assert(universe_vmm_map_page(va, pa, UNIVERSE_VMM_WRITE | UNIVERSE_VMM_USER) == 1);
+    assert(!universe_vmm_map_page(va, pa, UNIVERSE_VMM_WRITE | UNIVERSE_VMM_USER));
+    assert(universe_vmm_map_page(va, pa, UNIVERSE_VMM_WRITE |
+        UNIVERSE_VMM_USER | UNIVERSE_VMM_NO_EXECUTE) == 1);
     uint64_t translated = 0;
     assert(universe_vmm_translate(va + 0x321, &translated) == 1);
     assert(translated == pa + 0x321);
@@ -84,10 +86,14 @@ static void test_map_translate_protect_and_unmap(void) {
     assert((entry & (PTE_WRITABLE | PTE_USER)) == 0);
     assert((entry & PTE_ADDRESS_MASK) == pa);
     assert(universe_vmm_protect_page(
-        va, UNIVERSE_VMM_WRITE | UNIVERSE_VMM_USER) == 1);
+        va, UNIVERSE_VMM_WRITE | UNIVERSE_VMM_USER) == 0);
+    assert(universe_vmm_protect_page(
+        va, UNIVERSE_VMM_WRITE | UNIVERSE_VMM_USER |
+            UNIVERSE_VMM_NO_EXECUTE) == 1);
     entry = read_leaf_entry(va);
     assert((entry & (PTE_WRITABLE | PTE_USER)) ==
            (PTE_WRITABLE | PTE_USER));
+    assert((entry & PTE_NO_EXECUTE) != 0);
     assert(universe_vmm_unmap_page(va, &translated) == 1);
     assert(translated == pa);
     assert(universe_vmm_translate(va, &translated) == 0);
