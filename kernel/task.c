@@ -52,6 +52,30 @@ static int has_ready_tasks(void) {
     return 0;
 }
 
+/*
+ * Finished task stacks may only be recycled after execution has returned to
+ * the kernel stack. A running task can never reclaim its own stack.
+ */
+static uint32_t reap_finished_tasks(void) {
+    if (current_task != -1)
+        return 0;
+
+    uint32_t reaped = 0;
+    for (uint32_t i = 0; i < UNIVERSE_TASK_MAX; ++i) {
+        UniverseTask *task = &tasks[i];
+        if (task->state != TASK_FINISHED)
+            continue;
+
+        task->saved_stack_pointer = 0;
+        task->entry = 0;
+        task->argument = 0;
+        task->id = 0;
+        task->state = TASK_UNUSED;
+        ++reaped;
+    }
+    return reaped;
+}
+
 static void task_bootstrap(void) {
     if (current_task >= 0 &&
         current_task < (int32_t)UNIVERSE_TASK_MAX) {
@@ -72,9 +96,17 @@ static void task_bootstrap(void) {
 
 void universe_task_init(void) {
     /*
-     * tasks[] is static .bss storage and therefore begins zero-initialized.
-     * This avoids a large pre-FPU clearing loop during early kernel startup.
+     * Initialization is only valid before tasks are created or while the
+     * scheduler is stopped. Task stacks are rebuilt when a slot is reused.
      */
+    for (uint32_t i = 0; i < UNIVERSE_TASK_MAX; ++i) {
+        tasks[i].saved_stack_pointer = 0;
+        tasks[i].entry = 0;
+        tasks[i].argument = 0;
+        tasks[i].id = 0;
+        tasks[i].state = TASK_UNUSED;
+    }
+
     kernel_stack_pointer = 0;
     current_task = -1;
     next_task_id = 1;
@@ -150,6 +182,9 @@ void universe_task_yield(void) {
     if (previous < 0) {
         universe_context_switch(&kernel_stack_pointer,
                                 tasks[next].saved_stack_pointer);
+
+        /* Execution resumes here on the kernel stack after tasks finish. */
+        (void)reap_finished_tasks();
     } else {
         universe_context_switch(&tasks[previous].saved_stack_pointer,
                                 tasks[next].saved_stack_pointer);
@@ -168,3 +203,22 @@ uint32_t universe_task_current_id(void) {
 
     return tasks[current_task].id;
 }
+
+#ifdef UNIVERSE_TASK_TEST
+int universe_task_test_mark_finished(uint32_t task_id) {
+    if (current_task != -1 || task_id == 0)
+        return 0;
+
+    for (uint32_t i = 0; i < UNIVERSE_TASK_MAX; ++i) {
+        if (tasks[i].id == task_id && tasks[i].state != TASK_UNUSED) {
+            tasks[i].state = TASK_FINISHED;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+uint32_t universe_task_test_reap_finished(void) {
+    return reap_finished_tasks();
+}
+#endif
