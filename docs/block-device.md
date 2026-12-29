@@ -9,7 +9,8 @@ The registry validates unique names, power-of-two sector sizes from 512 to
 4096 bytes, nonzero capacities, capacity multiplication overflow, device IDs,
 and LBA/count bounds before invoking a driver callback. Read-only state is
 reported in device metadata and write attempts against read-only endpoints
-are rejected. Zero-sector transfers
+are rejected. Devices marked FLUSH_REQUIRED must provide a flush callback;
+optional flush on devices without a callback is a no-op. Zero-sector transfers
 are successful no-ops when the LBA is within or at the end of the device.
 Unregistered IDs are rejected. The registry is single-core and has no locking.
 

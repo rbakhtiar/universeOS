@@ -15,12 +15,13 @@ typedef struct UniverseBlockSlot {
 
 static UniverseBlockSlot devices[UNIVERSE_BLOCK_MAX_DEVICES];
 static uint32_t next_device_id = 1;
+static int registry_ready = 0;
 
-static size_t text_length(const char *text) {
+static size_t text_length(const char *text, size_t limit) {
     size_t length = 0;
     if (!text)
-        return 0;
-    while (text[length])
+        return limit;
+    while (length < limit && text[length])
         ++length;
     return length;
 }
@@ -35,7 +36,7 @@ static int text_equal(const char *left, const char *right) {
 }
 
 static int valid_name(const char *name) {
-    const size_t length = text_length(name);
+    const size_t length = text_length(name, UNIVERSE_BLOCK_NAME_MAX + 1U);
     if (length == 0 || length > UNIVERSE_BLOCK_NAME_MAX)
         return 0;
 
@@ -53,7 +54,7 @@ static int valid_sector_size(uint32_t sector_size) {
 }
 
 static int find_device(uint32_t device_id) {
-    if (device_id == 0)
+    if (!registry_ready || device_id == 0)
         return -1;
     for (uint32_t i = 0; i < UNIVERSE_BLOCK_MAX_DEVICES; ++i) {
         if (devices[i].active && devices[i].id == device_id)
@@ -74,14 +75,36 @@ static uint32_t allocate_device_id(void) {
     return 0;
 }
 
+int universe_block_init(void) {
+    if (registry_ready)
+        return 1;
+
+    for (uint32_t i = 0; i < UNIVERSE_BLOCK_MAX_DEVICES; ++i) {
+        devices[i].active = 0;
+        devices[i].id = 0;
+    }
+    next_device_id = 1;
+    registry_ready = 1;
+    return 1;
+}
+
 int universe_block_register(const char *name, uint32_t sector_size,
                             uint64_t sector_count,
                             const UniverseBlockDeviceOps *operations,
                             void *context, uint32_t *device_id_out) {
-    if (!valid_name(name) || !valid_sector_size(sector_size) ||
+    if (!registry_ready || !valid_name(name) || !valid_sector_size(sector_size) ||
         sector_count == 0 ||
         sector_count > UINT64_MAX / (uint64_t)sector_size ||
-        !operations || !operations->read || !device_id_out)
+        !operations || !operations->read || !device_id_out ||
+        (operations->flags & ~UNIVERSE_BLOCK_KNOWN_FLAGS) != 0)
+        return 0;
+
+    const int read_only =
+        (operations->flags & UNIVERSE_BLOCK_FLAG_READ_ONLY) != 0;
+    const int flush_required =
+        (operations->flags & UNIVERSE_BLOCK_FLAG_FLUSH_REQUIRED) != 0;
+    if ((!read_only && !operations->write) ||
+        (flush_required && !operations->flush))
         return 0;
 
     int free_slot = -1;
@@ -103,7 +126,7 @@ int universe_block_register(const char *name, uint32_t sector_size,
         return 0;
 
     UniverseBlockSlot *slot = &devices[free_slot];
-    const size_t length = text_length(name);
+    const size_t length = text_length(name, UNIVERSE_BLOCK_NAME_MAX + 1U);
     for (size_t i = 0; i <= length; ++i)
         slot->name[i] = name[i];
 
@@ -136,6 +159,8 @@ int universe_block_unregister(uint32_t device_id) {
 }
 
 uint32_t universe_block_count(void) {
+    if (!registry_ready)
+        return 0;
     uint32_t count = 0;
     for (uint32_t i = 0; i < UNIVERSE_BLOCK_MAX_DEVICES; ++i)
         count += devices[i].active ? 1U : 0U;
@@ -152,7 +177,8 @@ int universe_block_get_info(uint32_t device_id,
     info_out->device_id = slot->id;
     info_out->sector_size = slot->sector_size;
     info_out->sector_count = slot->sector_count;
-    info_out->read_only = slot->operations.write == 0 ? 1U : 0U;
+    info_out->read_only = (slot->operations.flags & UNIVERSE_BLOCK_FLAG_READ_ONLY) ? 1U : 0U;
+    info_out->flags = slot->operations.flags;
     for (size_t i = 0; i <= UNIVERSE_BLOCK_NAME_MAX; ++i)
         info_out->name[i] = slot->name[i];
     return 1;
@@ -164,6 +190,9 @@ static int valid_transfer(const UniverseBlockSlot *slot, uint64_t lba,
         (uint64_t)sector_count > slot->sector_count - lba)
         return 0;
     if (sector_count != 0 && !buffer)
+        return 0;
+    if ((size_t)sector_count >
+        ((size_t)-1) / (size_t)slot->sector_size)
         return 0;
     return 1;
 }
@@ -200,9 +229,10 @@ int universe_block_flush(uint32_t device_id) {
     if (index < 0)
         return 0;
     const UniverseBlockSlot *slot = &devices[index];
-    return slot->operations.flush
-        ? slot->operations.flush(slot->context) != 0
-        : 1;
+    if (slot->operations.flush)
+        return slot->operations.flush(slot->context) != 0;
+    return (slot->operations.flags &
+            UNIVERSE_BLOCK_FLAG_FLUSH_REQUIRED) == 0;
 }
 
 #ifdef UNIVERSE_BLOCK_TEST

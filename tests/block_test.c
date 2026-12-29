@@ -58,6 +58,12 @@ int main(void) {
     };
 
     uint32_t id = 0;
+    assert(!universe_block_register("pre-init", TEST_SECTOR_SIZE, TEST_SECTORS,
+                                    &operations, &disk, &id));
+    assert(universe_block_init());
+    assert(universe_block_init());
+    assert(universe_block_count() == 0);
+
     assert(!universe_block_register("bad/entry", 512, TEST_SECTORS,
                                     &operations, &disk, &id));
     assert(!universe_block_register("disk0", 768, TEST_SECTORS,
@@ -111,16 +117,29 @@ int main(void) {
     assert(!universe_block_flush(id));
     disk.fail_io = 0;
 
+    uint32_t invalid_id = 0;
+    UniverseBlockDeviceOps invalid_operations = operations;
+    invalid_operations.flags = UNIVERSE_BLOCK_FLAG_FLUSH_REQUIRED;
+    invalid_operations.flush = 0;
+    assert(!universe_block_register("needs-flush", TEST_SECTOR_SIZE, TEST_SECTORS,
+                                    &invalid_operations, &disk, &invalid_id));
+    invalid_operations = operations;
+    invalid_operations.flags = 0x80000000U;
+    assert(!universe_block_register("bad-flags", TEST_SECTOR_SIZE, TEST_SECTORS,
+                                    &invalid_operations, &disk, &invalid_id));
+
     const UniverseBlockDeviceOps read_only_operations = {
         .read = mock_read,
         .write = 0,
-        .flush = 0
+        .flush = 0,
+        .flags = UNIVERSE_BLOCK_FLAG_READ_ONLY
     };
     uint32_t read_only_id = 0;
     assert(universe_block_register("cdrom0", TEST_SECTOR_SIZE, TEST_SECTORS,
                                    &read_only_operations, &disk, &read_only_id));
     assert(universe_block_get_info(read_only_id, &info));
     assert(info.read_only == 1);
+    assert(info.flags == UNIVERSE_BLOCK_FLAG_READ_ONLY);
     assert(universe_block_read(read_only_id, 3, 2, output));
     assert(!universe_block_write(read_only_id, 3, 2, input));
     assert(universe_block_flush(read_only_id)); /* No flush callback is a no-op. */

@@ -66,6 +66,7 @@ extern const UniverseModuleOps universe_module_ops_memory_physical;
 extern const UniverseModuleOps universe_module_ops_memory_virtual;
 extern const UniverseModuleOps universe_module_ops_memory_heap;
 extern const UniverseModuleOps universe_module_ops_storage_ramfs;
+extern const UniverseModuleOps universe_module_ops_storage_block;
 extern const UniverseModuleOps universe_module_ops_drivers_ps2;
 
 #ifdef __cplusplus

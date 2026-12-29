@@ -117,7 +117,13 @@ if ! grep -Fq "[UniverseOS] 100-module catalogue online" "$LOG"; then
     exit 1
 fi
 
-if ! grep -Fq "[UniverseOS] module runtime online; ready=10/100" "$LOG"; then
+if ! grep -Fq "[UniverseOS] block-device layer online" "$LOG"; then
+    echo "UniverseOS block-device registry did not initialize." >&2
+    cat "$LOG" >&2
+    exit 1
+fi
+
+if ! grep -Fq "[UniverseOS] module runtime online; ready=11/100" "$LOG"; then
     echo "UniverseOS module runtime did not initialize all bound modules." >&2
     cat "$LOG" >&2
     exit 1

@@ -10,6 +10,7 @@
 #include "drivers/ps2.h"
 #include "device.h"
 #include "pci.h"
+#include "block.h"
 #include "modules/module.h"
 #include "modules/core/module_registry/runtime.h"
 #include "kernel/interrupts.hpp"
@@ -1398,6 +1399,7 @@ extern "C" void kernel_main() {
         !universe_module_runtime_register("memory.physical", &universe_module_ops_memory_physical) ||
         !universe_module_runtime_register("memory.virtual", &universe_module_ops_memory_virtual) ||
         !universe_module_runtime_register("memory.heap", &universe_module_ops_memory_heap) ||
+        !universe_module_runtime_register("storage.block", &universe_module_ops_storage_block) ||
         !universe_module_runtime_register("storage.ramfs", &universe_module_ops_storage_ramfs) ||
         !universe_module_runtime_register("drivers.ps2", &universe_module_ops_drivers_ps2) ||
         !universe_module_runtime_start_all()) {
@@ -1410,10 +1412,14 @@ extern "C" void kernel_main() {
     const size_t runtime_bound =
         universe_module_runtime_bound_count();
 
-    if (runtime_ready != 10 || runtime_bound != 10) {
+    if (runtime_ready != 11 || runtime_bound != 11) {
         universe::serial::print("[UniverseOS] module runtime validation failed\n");
         for (;;) cpu_pause();
     }
+
+    universe::serial::print("[UniverseOS] block-device layer online; devices=");
+    universe::serial::print_dec(universe_block_count());
+    universe::serial::print("\n");
 
     universe::serial::print("[UniverseOS] module runtime online; ready=");
     universe::serial::print_dec(runtime_ready);

@@ -6,10 +6,12 @@
 - **Catalogue path:** `kernel/modules/storage/block`
 - **Implementation:** `kernel/block.c; kernel/block.h`
 - **Host tests:** `tests/block_test.c`
+- **Runtime operations:** `kernel/modules/storage/block/runtime.c`
 
 A generic registry for whole-sector block endpoints. Drivers provide a required
-read callback, an optional write callback for read-only media, an optional
-flush callback, context, sector size, and capacity. The registry validates
+read callback, a write callback unless the device is marked read-only, an optional
+flush callback, context, sector size, and capacity. The registry is initialized
+through the module manager. The registry validates
 device identity, names, sector-size constraints, capacity overflow, transfer
 bounds, and stale IDs. IDs avoid collisions with currently registered devices,
 including across counter wraparound.

@@ -25,7 +25,7 @@ Exactly 100 module folders are tracked under `kernel/modules/`, in 10 subsystem 
 | 19 | Memory Management | `memory.protection` | **PLANNED** | W^X policy, guard pages, kernel/user access policy, and page permissions. |
 | 20 | Memory Management | `memory.page_zero` | **ACTIVE** | Physical page allocation through the HHDM with deterministic zero-fill. |
 | 21 | Storage Devices | `storage.ramfs` | **ACTIVE** | Volatile filesystem with directories and page-backed files. |
-| 22 | Storage Devices | `storage.block` | **EXPERIMENTAL** | Tested whole-sector block-device registry; physical drivers are not yet connected. |
+| 22 | Storage Devices | `storage.block` | **EXPERIMENTAL** | Module-managed sector I/O registry with read-only/flush policies; physical drivers are not yet connected. |
 | 23 | Storage Devices | `storage.partition` | **PLANNED** | Partition table discovery and bounded partition metadata. |
 | 24 | Storage Devices | `storage.ata` | **PLANNED** | Legacy ATA PIO probing and block I/O. |
 | 25 | Storage Devices | `storage.ahci` | **PLANNED** | SATA host-controller discovery, command lists, and DMA. |
