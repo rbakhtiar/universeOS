@@ -267,7 +267,7 @@ uint64_t timer_ticks() {
 }
 
 void on_timer_irq() {
-    ++timer_tick_count;
+    timer_tick_count = timer_tick_count + 1ULL;
 }
 
 void dispatch_hardware_irq(uint8_t irq) {
