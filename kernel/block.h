@@ -47,3 +47,7 @@ int universe_block_flush(uint32_t device_id);
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef UNIVERSE_BLOCK_TEST
+void universe_block_test_set_next_id(uint32_t id);
+#endif
