@@ -23,8 +23,8 @@ static void setup_memory(uint64_t page_count) {
     assert(universe_vmm_init() == 1);
     assert(universe_vmm_root_physical() == root);
 }
-static uint64_t read_leaf_entry(uint64_t va) {
-    uint64_t *pml4 = (uint64_t *)universe_phys_to_virt(universe_vmm_root_physical());
+static uint64_t read_leaf_entry_in_root(uint64_t root, uint64_t va) {
+    uint64_t *pml4 = (uint64_t *)universe_phys_to_virt(root);
     const uint16_t i4 = (va >> 39) & 0x1FF, i3 = (va >> 30) & 0x1FF;
     const uint16_t i2 = (va >> 21) & 0x1FF, i1 = (va >> 12) & 0x1FF;
     uint64_t *pdpt = (uint64_t *)universe_phys_to_virt(pml4[i4] & PTE_ADDRESS_MASK);
@@ -32,6 +32,11 @@ static uint64_t read_leaf_entry(uint64_t va) {
     uint64_t *pt = (uint64_t *)universe_phys_to_virt(pd[i2] & PTE_ADDRESS_MASK);
     return pt[i1];
 }
+
+static uint64_t read_leaf_entry(uint64_t va) {
+    return read_leaf_entry_in_root(universe_vmm_root_physical(), va);
+}
+
 static void assert_user_access_path_clear(uint64_t va) {
     uint64_t *pml4 = (uint64_t *)universe_phys_to_virt(universe_vmm_root_physical());
     const uint16_t i4 = (va >> 39) & 0x1FF, i3 = (va >> 30) & 0x1FF;
@@ -177,7 +182,7 @@ static void test_isolated_user_address_spaces(void) {
     assert(universe_vmm_space_map_page(
         space_a, va, pa_a, UNIVERSE_VMM_USER | UNIVERSE_VMM_WRITE |
         UNIVERSE_VMM_NO_EXECUTE) == 1);
-    assert((read_leaf_entry(va) & PTE_NO_EXECUTE) != 0);
+    assert((read_leaf_entry_in_root(space_a, va) & PTE_NO_EXECUTE) != 0);
     assert(universe_vmm_space_map_page(
         space_b, va, pa_b, UNIVERSE_VMM_USER) == 1);
 
@@ -201,7 +206,7 @@ static void test_isolated_user_address_spaces(void) {
         space_a, va, UNIVERSE_VMM_USER | UNIVERSE_VMM_WRITE) == 0);
     assert(universe_vmm_space_protect_page(
         space_a, va, UNIVERSE_VMM_USER) == 1);
-    assert((read_leaf_entry(va) & PTE_NO_EXECUTE) == 0);
+    assert((read_leaf_entry_in_root(space_a, va) & PTE_NO_EXECUTE) == 0);
     assert(universe_vmm_space_protect_page(
         space_a, va, UNIVERSE_VMM_USER | UNIVERSE_VMM_GLOBAL) == 0);
 
