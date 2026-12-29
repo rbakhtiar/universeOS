@@ -8,6 +8,7 @@ extern "C" {
 
 #define UNIVERSE_PROCESS_MAX 32U
 #define UNIVERSE_PROCESS_NAME_MAX 31U
+#define UNIVERSE_PROCESS_MAX_PAGES 64U
 
 typedef enum UniverseProcessState {
     UNIVERSE_PROCESS_UNUSED = 0,
@@ -31,6 +32,11 @@ uint32_t universe_process_create(uint32_t parent_pid, const char *name);
 /* Activate a process address space; pid zero switches back to the kernel root. */
 int universe_process_activate(uint32_t pid);
 int universe_process_exit(uint32_t pid, int64_t exit_code);
+/* Allocate a zeroed user page owned by the process and map it in its space. */
+int universe_process_allocate_page(uint32_t pid, uint64_t virtual_address,
+                                   uint64_t flags);
+/* Unmap and release a page previously allocated through this API. */
+int universe_process_free_page(uint32_t pid, uint64_t virtual_address);
 /* Returns 1 when reaped, 0 while the child is alive, and -1 for invalid/error. */
 int universe_process_wait(uint32_t parent_pid, uint32_t child_pid,
                           int64_t *exit_code_out);
