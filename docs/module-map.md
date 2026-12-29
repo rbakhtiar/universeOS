@@ -75,7 +75,7 @@ Exactly 100 module folders are tracked under `kernel/modules/`, in 10 subsystem 
 | 69 | Security | `security.syscall_guard` | **PLANNED** | Pointer, range, permission, and operation validation at syscall boundaries. |
 | 70 | Security | `security.isolation` | **PLANNED** | User/kernel separation and protected process address spaces. |
 | 71 | User Space | `userland.init` | **PLANNED** | First user-space process and service launch policy. |
-| 72 | User Space | `userland.shell` | **EXPERIMENTAL** | Existing command dispatch prototype; not yet wired into the booted desktop. |
+| 72 | User Space | `userland.shell` | **EXPERIMENTAL** | Built-in kernel-mode command shell using the RAM filesystem; not yet isolated in ring 3. |
 | 73 | User Space | `userland.libc` | **PLANNED** | User-space ABI wrappers, memory routines, and formatted I/O. |
 | 74 | User Space | `userland.runtime` | **EXPERIMENTAL** | Existing process/message prototype; not yet a user-mode execution environment. |
 | 75 | User Space | `userland.packages` | **EXPERIMENTAL** | Package install/update/remove workflows and dependency checks. |
