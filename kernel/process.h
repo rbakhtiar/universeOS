@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdint.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -24,11 +25,18 @@ typedef struct UniverseProcessInfo {
     int64_t exit_code;
     UniverseProcessState state;
     char name[UNIVERSE_PROCESS_NAME_MAX + 1U];
+    uint64_t entry_point;
+    uint64_t user_stack_pointer;
+    uint32_t mapped_page_count;
+    uint8_t image_loaded;
 } UniverseProcessInfo;
 
 /* Requires an initialized VMM. PID zero represents the kernel, not a process. */
 int universe_process_init(void);
 uint32_t universe_process_create(uint32_t parent_pid, const char *name);
+/* Load a validated static x86-64 ELF64 ET_EXEC image and create its user stack. */
+int universe_process_load_elf64(uint32_t pid, const void *image,
+                               size_t image_size);
 /* Activate a process address space; pid zero switches back to the kernel root. */
 int universe_process_activate(uint32_t pid);
 int universe_process_exit(uint32_t pid, int64_t exit_code);
