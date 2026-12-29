@@ -42,3 +42,13 @@ features and are not enabled by this API alone.
 User-space page mappings also expose a per-space protection operation. Global
 TLB mappings are rejected for user pages so that user translations cannot
 survive an address-space switch as global entries.
+
+
+## x86-64 no-execute and W^X
+
+VMM initialization checks the extended CPUID NX feature and enables EFER.NXE
+when supported. Mapping/protection accepts the no-execute page bit only when
+the CPU has enabled it. User address-space operations reject writable pages
+that are not marked no-execute, preventing writable-and-executable user
+mappings through these APIs. CPUs without NX can still boot, but the VMM
+reports the feature unavailable and rejects NX mappings.
