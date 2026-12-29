@@ -1,5 +1,6 @@
 
 #include "kernel/serial.hpp"
+#include <stddef.h>
 
 namespace universe::serial {
 

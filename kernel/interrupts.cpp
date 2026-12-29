@@ -1,6 +1,10 @@
 #include <stdint.h>
+#include <stddef.h>
 
-namespace UniverseInterrupts {
+#include "kernel/interrupts.hpp"
+#include "kernel/serial.hpp"
+
+namespace universe::interrupts {
 
 struct __attribute__((packed)) IDTEntry {
     uint16_t offset_low;
@@ -19,51 +23,82 @@ struct __attribute__((packed)) IDTPointer {
 
 static IDTEntry idt[256];
 
-static void set_gate(
-    uint8_t vector,
-    void (*handler)(),
-    uint8_t attributes = 0x8E
-) {
-    uint64_t address = reinterpret_cast<uint64_t>(handler);
+extern "C" void* isr_stub_table[32];
 
-    idt[vector].offset_low = address & 0xFFFF;
-    idt[vector].selector = 0x08;
+static void set_gate(uint8_t vector, uintptr_t address, uint16_t code_selector) {
+    idt[vector].offset_low = static_cast<uint16_t>(address & 0xFFFF);
+    idt[vector].selector = code_selector;
     idt[vector].ist = 0;
-    idt[vector].attributes = attributes;
-    idt[vector].offset_middle = (address >> 16) & 0xFFFF;
-    idt[vector].offset_high = (address >> 32) & 0xFFFFFFFF;
+    idt[vector].attributes = 0x8E;
+    idt[vector].offset_middle = static_cast<uint16_t>((address >> 16) & 0xFFFF);
+    idt[vector].offset_high = static_cast<uint32_t>((address >> 32) & 0xFFFFFFFF);
     idt[vector].reserved = 0;
 }
 
 static void load_idt() {
     IDTPointer pointer;
-    pointer.limit = sizeof(idt) - 1;
-    pointer.base = reinterpret_cast<uint64_t>(&idt);
+    pointer.limit = static_cast<uint16_t>(sizeof(idt) - 1);
+    pointer.base = reinterpret_cast<uintptr_t>(&idt);
 
-    __asm__ volatile("lidt %0" : : "m"(pointer));
+    asm volatile("lidt %0" : : "m"(pointer) : "memory");
 }
 
-void initialize() {
-    for (uint16_t i = 0; i < 256; ++i) {
+bool initialize() {
+    for (size_t i = 0; i < 256; ++i)
         idt[i] = {};
+
+    uint16_t code_selector = 0;
+    asm volatile("mov %%cs, %0" : "=r"(code_selector));
+
+    for (uint8_t vector = 0; vector < 32; ++vector) {
+        const uintptr_t handler =
+            reinterpret_cast<uintptr_t>(isr_stub_table[vector]);
+
+        if (handler == 0)
+            return false;
+
+        set_gate(vector, handler, code_selector);
     }
 
-    /*
-       Install real exception handlers here before enabling interrupts.
-       The IDT remains inactive until valid handlers are installed.
-    */
-}
-
-bool install_handler(uint8_t vector, void (*handler)()) {
-    if (!handler)
-        return false;
-
-    set_gate(vector, handler);
+    load_idt();
     return true;
 }
 
-void activate() {
-    load_idt();
 }
 
+struct ExceptionFrame {
+    uint64_t r15;
+    uint64_t r14;
+    uint64_t r13;
+    uint64_t r12;
+    uint64_t r11;
+    uint64_t r10;
+    uint64_t r9;
+    uint64_t r8;
+    uint64_t rdi;
+    uint64_t rsi;
+    uint64_t rbp;
+    uint64_t rdx;
+    uint64_t rcx;
+    uint64_t rbx;
+    uint64_t rax;
+    uint64_t vector;
+    uint64_t error_code;
+    uint64_t instruction_pointer;
+    uint64_t code_segment;
+    uint64_t flags;
+};
+
+extern "C" [[noreturn]] void universe_exception_dispatch(ExceptionFrame* frame) {
+    universe::serial::print("\n[UniverseOS] CPU EXCEPTION vector=");
+    universe::serial::print_dec(frame ? frame->vector : 0xFFFFFFFFULL);
+    universe::serial::print(" error=");
+    universe::serial::print_hex(frame ? frame->error_code : 0);
+    universe::serial::print(" rip=");
+    universe::serial::print_hex(frame ? frame->instruction_pointer : 0);
+    universe::serial::print("\nSystem halted.\n");
+
+    asm volatile("cli" ::: "memory");
+    for (;;)
+        asm volatile("hlt" ::: "memory");
 }

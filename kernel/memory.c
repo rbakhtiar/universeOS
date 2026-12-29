@@ -25,6 +25,8 @@ static uint64_t managed_pages = 0;
 static uint64_t free_pages = 0;
 static uint64_t next_search_page = 1;
 static int memory_ready = 0;
+static uint64_t hhdm_offset = 0;
+static int hhdm_ready = 0;
 
 static void bit_set(uint8_t *bitmap, uint64_t page) {
     bitmap[page / 8ULL] |= (uint8_t)(1U << (page % 8ULL));
@@ -51,6 +53,8 @@ void universe_memory_init(void) {
     managed_pages = 0;
     free_pages = 0;
     next_search_page = 1; /* Physical page zero is never allocated. */
+    hhdm_offset = 0;
+    hhdm_ready = 0;
     memory_ready = 1;
 }
 
@@ -194,6 +198,44 @@ int universe_page_free(uint64_t address) {
         next_search_page = page;
 
     return 1;
+}
+
+void universe_memory_set_hhdm_offset(uint64_t offset) {
+    hhdm_offset = offset;
+    hhdm_ready = 1;
+}
+
+/* Convert a managed physical address into its Limine HHDM virtual address. */
+void *universe_phys_to_virt(uint64_t address) {
+    if (!memory_ready || !hhdm_ready ||
+        address >= UNIVERSE_MAX_PHYSICAL_MEMORY ||
+        hhdm_offset > UINT64_MAX - address)
+        return 0;
+
+    return (void *)(uintptr_t)(hhdm_offset + address);
+}
+
+/*
+ * Allocate a page and zero it through the HHDM. Returns the physical address.
+ * If no direct-map translation is available, the frame is returned to pool.
+ */
+uint64_t universe_page_alloc_zero(void) {
+    uint64_t address = universe_page_alloc();
+    if (address == 0)
+        return 0;
+
+    volatile uint8_t *bytes =
+        (volatile uint8_t *)universe_phys_to_virt(address);
+
+    if (!bytes) {
+        universe_page_free(address);
+        return 0;
+    }
+
+    for (uint64_t i = 0; i < UNIVERSE_PAGE_SIZE; ++i)
+        bytes[i] = 0;
+
+    return address;
 }
 
 uint64_t universe_memory_free_pages(void) {

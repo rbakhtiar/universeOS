@@ -21,11 +21,15 @@ CPP_SRC  := kernel/kernel.cpp
 ASM_SRC  := kernel/arch.asm
 RUST_SRC := kernel/rust_core.rs
 MEMORY_SRC := kernel/memory.c
+INTERRUPTS_SRC := kernel/interrupts.cpp
+SERIAL_SRC := kernel/src/serial.cpp
 
 CPP_OBJ  := $(BUILD)/kernel.o
 ASM_OBJ  := $(BUILD)/arch.o
 RUST_OBJ := $(BUILD)/rust_core.o
 MEMORY_OBJ := $(BUILD)/memory.o
+INTERRUPTS_OBJ := $(BUILD)/interrupts.o
+SERIAL_OBJ := $(BUILD)/serial.o
 
 CXXFLAGS := \
 	-std=c++20 \
@@ -44,7 +48,8 @@ CXXFLAGS := \
 	-mcmodel=kernel \
 	-mno-red-zone \
 	-I$(INCLUDE) \
-	-Ikernel
+	-Ikernel \
+	-Ikernel/include
 
 CFLAGS := \
 	-std=c11 \
@@ -99,11 +104,17 @@ $(LIMINE_HEADER): | $(INCLUDE)
 		-o "$@"; \
 	fi
 
-$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/memory.h $(LIMINE_HEADER) | $(BUILD)
+$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/memory.h kernel/include/kernel/interrupts.hpp kernel/include/kernel/serial.hpp $(LIMINE_HEADER) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(CPP_SRC) -o $(CPP_OBJ)
 
 $(MEMORY_OBJ): $(MEMORY_SRC) kernel/memory.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $(MEMORY_SRC) -o $(MEMORY_OBJ)
+
+$(INTERRUPTS_OBJ): $(INTERRUPTS_SRC) kernel/include/kernel/interrupts.hpp kernel/include/kernel/serial.hpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c $(INTERRUPTS_SRC) -o $(INTERRUPTS_OBJ)
+
+$(SERIAL_OBJ): $(SERIAL_SRC) kernel/include/kernel/serial.hpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c $(SERIAL_SRC) -o $(SERIAL_OBJ)
 
 $(ASM_OBJ): $(ASM_SRC) | $(BUILD)
 	$(NASM) -f elf64 $(ASM_SRC) -o $(ASM_OBJ)
@@ -115,12 +126,14 @@ $(RUST_OBJ): $(RUST_SRC) | $(BUILD)
 		$(RUST_SRC) \
 		-o $(RUST_OBJ)
 
-$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MEMORY_OBJ)
+$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MEMORY_OBJ) $(INTERRUPTS_OBJ) $(SERIAL_OBJ)
 	$(CXX) $(LDFLAGS) \
 		$(CPP_OBJ) \
 		$(ASM_OBJ) \
 		$(RUST_OBJ) \
 		$(MEMORY_OBJ) \
+		$(INTERRUPTS_OBJ) \
+		$(SERIAL_OBJ) \
 		-lgcc \
 		-o $(KERNEL)
 

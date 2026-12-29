@@ -3,6 +3,8 @@
 #include <stddef.h>
 #include <limine.h>
 #include "memory.h"
+#include "kernel/interrupts.hpp"
+#include "kernel/serial.hpp"
 
 // ============================================================
 // UNIVERSEOS KERNEL
@@ -39,6 +41,12 @@ static volatile struct limine_framebuffer_request framebuffer_request = {
 USED SECTION(".limine_requests")
 static volatile struct limine_memmap_request memory_map_request = {
     .id = LIMINE_MEMMAP_REQUEST,
+    .revision = 0
+};
+
+USED SECTION(".limine_requests")
+static volatile struct limine_hhdm_request hhdm_request = {
+    .id = LIMINE_HHDM_REQUEST,
     .revision = 0
 };
 
@@ -792,11 +800,13 @@ static bool poll_input() {
 
 static bool initialize_physical_memory() {
     limine_memmap_response* response = memory_map_request.response;
+    limine_hhdm_response* hhdm = hhdm_request.response;
 
-    if (!response || !response->entries || response->entry_count == 0)
+    if (!response || !response->entries || response->entry_count == 0 || !hhdm)
         return false;
 
     universe_memory_init();
+    universe_memory_set_hhdm_offset(hhdm->offset);
 
     for (uint64_t i = 0; i < response->entry_count; ++i) {
         limine_memmap_entry* entry = response->entries[i];
@@ -812,17 +822,37 @@ static bool initialize_physical_memory() {
 
 extern "C" void kernel_main() {
 
+    universe::serial::initialize();
+    universe::serial::print("\n[UniverseOS] kernel entry reached\n");
+
+    if (!universe::interrupts::initialize()) {
+        universe::serial::print("[UniverseOS] IDT initialization failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    universe::serial::print("[UniverseOS] IDT installed; IRQs remain disabled\n");
+
     if (!Graphics::initialize()) {
+        universe::serial::print("[UniverseOS] framebuffer unavailable\n");
         for (;;) {
             cpu_pause();
         }
     }
 
     if (!initialize_physical_memory()) {
+        universe::serial::print("[UniverseOS] memory map or HHDM unavailable\n");
         for (;;) {
             cpu_pause();
         }
     }
+
+    universe::serial::print("[UniverseOS] physical memory manager online; managed pages=");
+    universe::serial::print_dec(universe_memory_total_pages());
+    universe::serial::print(", free pages=");
+    universe::serial::print_dec(universe_memory_free_pages());
+    universe::serial::print("\n");
 
     Desktop::initialize();
     Desktop::set_status("PHYSICAL MEMORY ONLINE");
