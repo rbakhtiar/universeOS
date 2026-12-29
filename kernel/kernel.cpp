@@ -850,6 +850,29 @@ extern "C" void kernel_main() {
     }
 
     universe_heap_init();
+
+    void* heap_probe = universe_kmalloc(64);
+    if (!heap_probe) {
+        universe::serial::print("[UniverseOS] kernel heap allocation failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    volatile uint8_t* heap_probe_bytes =
+        static_cast<volatile uint8_t*>(heap_probe);
+    heap_probe_bytes[0] = 0xA5;
+    heap_probe_bytes[63] = 0x5A;
+
+    if (heap_probe_bytes[0] != 0xA5 ||
+        heap_probe_bytes[63] != 0x5A ||
+        !universe_kfree(heap_probe)) {
+        universe::serial::print("[UniverseOS] kernel heap self-test failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
     universe::serial::print("[UniverseOS] kernel heap online\n");
 
     universe::serial::print("[UniverseOS] physical memory manager online; managed pages=");

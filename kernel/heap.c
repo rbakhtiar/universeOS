@@ -162,60 +162,76 @@ int universe_kfree(void *pointer) {
     if (!heap_ready)
         return 0;
 
+    /*
+     * Search only heap-owned slab lists before reading any page metadata.
+     * This makes invalid pointers safe to reject instead of blindly masking
+     * an arbitrary virtual address and dereferencing it as a slab header.
+     */
     const uintptr_t address = (uintptr_t)pointer;
-    const uintptr_t page_mask = ~(uintptr_t)(UNIVERSE_HEAP_PAGE_SIZE - 1ULL);
-    UniverseSlabPage *page = (UniverseSlabPage *)(address & page_mask);
 
-    if (page->magic != UNIVERSE_HEAP_MAGIC ||
-        page->class_index >= UNIVERSE_HEAP_CLASS_COUNT ||
-        page->block_size != block_sizes[page->class_index] ||
-        page->total_slots == 0 ||
-        page->total_slots > UNIVERSE_HEAP_MAX_BLOCKS)
-        return 0;
+    for (uint32_t class_index = 0;
+         class_index < UNIVERSE_HEAP_CLASS_COUNT;
+         ++class_index) {
+        UniverseSlabPage *page = slab_lists[class_index];
 
-    const uintptr_t data_start =
-        (uintptr_t)page + (uintptr_t)HEAP_DATA_OFFSET;
+        while (page) {
+            const uintptr_t page_start = (uintptr_t)page;
+            const uintptr_t data_start = page_start + HEAP_DATA_OFFSET;
+            const uintptr_t page_end = page_start + UNIVERSE_HEAP_PAGE_SIZE;
 
-    if (address < data_start)
-        return 0;
+            if (address >= data_start && address < page_end) {
+                if (page->magic != UNIVERSE_HEAP_MAGIC ||
+                    page->class_index != class_index ||
+                    page->block_size != block_sizes[class_index] ||
+                    page->total_slots == 0 ||
+                    page->total_slots > UNIVERSE_HEAP_MAX_BLOCKS)
+                    return 0;
 
-    const uintptr_t offset = address - data_start;
+                const uintptr_t offset = address - data_start;
 
-    if ((offset % page->block_size) != 0)
-        return 0;
+                if ((offset % page->block_size) != 0)
+                    return 0;
 
-    const uint32_t index = (uint32_t)(offset / page->block_size);
+                const uint32_t index =
+                    (uint32_t)(offset / page->block_size);
 
-    if (index >= page->total_slots || !is_allocated(page, index))
-        return 0;
+                if (index >= page->total_slots ||
+                    !is_allocated(page, index))
+                    return 0;
 
-    mark_free(page, index);
-    *(void **)pointer = page->free_list;
-    page->free_list = pointer;
-    ++page->free_slots;
+                mark_free(page, index);
+                *(void **)pointer = page->free_list;
+                page->free_list = pointer;
+                ++page->free_slots;
 
-    if (page->free_slots == page->total_slots) {
-        const uint32_t class_index = page->class_index;
-        UniverseSlabPage **link = &slab_lists[class_index];
+                if (page->free_slots == page->total_slots) {
+                    UniverseSlabPage **link = &slab_lists[class_index];
 
-        while (*link && *link != page)
-            link = &(*link)->next;
+                    while (*link && *link != page)
+                        link = &(*link)->next;
 
-        if (*link != page)
-            return 0;
+                    if (*link != page)
+                        return 0;
 
-        *link = page->next;
+                    *link = page->next;
 
-        const uint64_t physical = page->physical_address;
-        page->magic = 0;
+                    const uint64_t physical = page->physical_address;
+                    page->magic = 0;
 
-        if (!universe_page_free(physical)) {
-            page->magic = UNIVERSE_HEAP_MAGIC;
-            page->next = slab_lists[class_index];
-            slab_lists[class_index] = page;
-            return 0;
+                    if (!universe_page_free(physical)) {
+                        page->magic = UNIVERSE_HEAP_MAGIC;
+                        page->next = slab_lists[class_index];
+                        slab_lists[class_index] = page;
+                        return 0;
+                    }
+                }
+
+                return 1;
+            }
+
+            page = page->next;
         }
     }
 
-    return 1;
+    return 0;
 }

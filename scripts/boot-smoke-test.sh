@@ -56,6 +56,12 @@ if ! grep -Fq "[UniverseOS] physical memory manager online" "$LOG"; then
     exit 1
 fi
 
+if ! grep -Fq "[UniverseOS] kernel heap online" "$LOG"; then
+    echo "UniverseOS kernel heap self-test did not pass." >&2
+    cat "$LOG" >&2
+    exit 1
+fi
+
 if grep -Fq "[UniverseOS] CPU EXCEPTION" "$LOG"; then
     echo "UniverseOS raised a CPU exception during startup." >&2
     cat "$LOG" >&2
