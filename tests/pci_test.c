@@ -29,7 +29,7 @@ static void setup_mock(MockPciBus *mock) {
     mock->devices[0] = (MockPciDevice){
         .bus=0,.device=1,.function=0,.identity=0x56781234U,
         .class_register=0x02000001U,.header_register=0x00800000U,
-        .bars={0xD0000000U,0x0000C001U,0xD000000CU,0x00000001U,0,0},
+        .bars={0xD0000000U,0x0000C001U,0xD000000CU,0x00000001U,0x0000000EU,0},
         .interrupt_register=0x0000010BU
     };
     mock->devices[1] = (MockPciDevice){
@@ -71,6 +71,10 @@ int main(void) {
     assert(bar.base_address == 0x00000001D0000000ULL);
     assert(bar.is_io == 0 && bar.is_64bit == 1 && bar.prefetchable == 1);
     assert(!universe_pci_get_bar(0, 3, &bar)); /* Upper half of the 64-bit BAR. */
+    assert(!universe_pci_get_bar(0, 4, &bar)); /* Reserved memory BAR type. */
+    assert(bar.base_address == 0 && bar.prefetchable == 0 &&
+           bar.is_64bit == 0 && bar.is_io == 0);
+    assert(!universe_pci_get_bar(0, 5, &bar)); /* Unimplemented BAR. */
     assert(!universe_pci_get_bar(0, 6, &bar));
     assert(!universe_pci_get_bar(3, 0, &bar));
     assert(!universe_pci_get_bar(0, 0, 0));
