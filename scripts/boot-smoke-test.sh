@@ -123,6 +123,12 @@ if ! grep -Fq "[UniverseOS] block-device layer online" "$LOG"; then
     exit 1
 fi
 
+if ! grep -Fq "[UniverseOS] legacy ATA PIO devices=" "$LOG"; then
+    echo "UniverseOS did not complete the legacy ATA probe." >&2
+    cat "$LOG" >&2
+    exit 1
+fi
+
 if ! grep -Fq "[UniverseOS] module runtime online; ready=11/100" "$LOG"; then
     echo "UniverseOS module runtime did not initialize all bound modules." >&2
     cat "$LOG" >&2
