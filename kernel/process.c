@@ -5,6 +5,50 @@
 #include "memory.h"
 #include "vmm.h"
 
+#define PROCESS_PAGE_SIZE 4096ULL
+#define PROCESS_USER_LIMIT (1ULL << 47)
+#define PROCESS_USER_STACK_PAGES 4U
+#define PROCESS_ELF_MAX_SEGMENTS 32U
+
+typedef struct __attribute__((packed)) ProcessElf64Header {
+    uint8_t ident[16];
+    uint16_t type;
+    uint16_t machine;
+    uint32_t version;
+    uint64_t entry;
+    uint64_t program_header_offset;
+    uint64_t section_header_offset;
+    uint32_t flags;
+    uint16_t header_size;
+    uint16_t program_header_entry_size;
+    uint16_t program_header_count;
+    uint16_t section_header_entry_size;
+    uint16_t section_header_count;
+    uint16_t section_name_index;
+} ProcessElf64Header;
+
+typedef struct __attribute__((packed)) ProcessElf64ProgramHeader {
+    uint32_t type;
+    uint32_t flags;
+    uint64_t offset;
+    uint64_t virtual_address;
+    uint64_t physical_address;
+    uint64_t file_size;
+    uint64_t memory_size;
+    uint64_t alignment;
+} ProcessElf64ProgramHeader;
+
+typedef struct ProcessElfLoadSegment {
+    ProcessElf64ProgramHeader header;
+    uint64_t page_start;
+    uint64_t page_end;
+} ProcessElfLoadSegment;
+
+_Static_assert(sizeof(ProcessElf64Header) == 64,
+               "ELF64 header layout must be 64 bytes");
+_Static_assert(sizeof(ProcessElf64ProgramHeader) == 56,
+               "ELF64 program header layout must be 56 bytes");
+
 typedef struct ProcessPage {
     uint64_t virtual_address;
     uint64_t physical_address;
@@ -241,6 +285,7 @@ int universe_process_allocate_page(uint32_t pid, uint64_t virtual_address,
     record->virtual_address = virtual_address;
     record->physical_address = physical;
     record->mapped = 1;
+    ++processes[index].info.mapped_page_count;
     return 1;
 }
 
@@ -271,6 +316,8 @@ int universe_process_free_page(uint32_t pid, uint64_t virtual_address) {
     record->virtual_address = 0;
     record->physical_address = 0;
     record->mapped = 0;
+    if (processes[index].info.mapped_page_count != 0)
+        --processes[index].info.mapped_page_count;
     return 1;
 }
 
@@ -294,9 +341,207 @@ static int release_process_pages(ProcessSlot *slot) {
             return 0;
         record->virtual_address = 0;
         record->physical_address = 0;
+        if (slot->info.mapped_page_count != 0)
+            --slot->info.mapped_page_count;
     }
     return 1;
 }
+
+static void copy_bytes(uint8_t *destination, const uint8_t *source,
+                       size_t length) {
+    for (size_t i = 0; i < length; ++i)
+        destination[i] = source[i];
+}
+
+static int image_range_valid(uint64_t offset, uint64_t length,
+                             size_t image_size) {
+    return offset <= (uint64_t)image_size &&
+           length <= (uint64_t)image_size - offset;
+}
+
+static int power_of_two(uint64_t value) {
+    return value != 0 && (value & (value - 1ULL)) == 0;
+}
+
+static int copy_to_process(uint64_t address_space, uint64_t destination,
+                           const uint8_t *source, size_t length) {
+    size_t copied = 0;
+    while (copied < length) {
+        const uint64_t current = destination + copied;
+        uint64_t physical = 0;
+        if (!universe_vmm_space_translate(address_space, current, &physical))
+            return 0;
+        const size_t page_offset = (size_t)(current & (PROCESS_PAGE_SIZE - 1ULL));
+        size_t chunk = (size_t)PROCESS_PAGE_SIZE - page_offset;
+        if (chunk > length - copied)
+            chunk = length - copied;
+        uint8_t *target = (uint8_t *)universe_phys_to_virt(physical);
+        if (!target)
+            return 0;
+        copy_bytes(target, source + copied, chunk);
+        copied += chunk;
+    }
+    return 1;
+}
+
+/*
+ * Loads a deliberately narrow executable format: little-endian x86-64 ELF64
+ * ET_EXEC with PT_LOAD segments only. Dynamic linking, interpreters, TLS,
+ * relocations, and overlapping segment pages are rejected.
+ */
+int universe_process_load_elf64(uint32_t pid, const void *image,
+                                size_t image_size) {
+    if (!process_ready || !image ||
+        image_size < sizeof(ProcessElf64Header) ||
+        !universe_vmm_no_execute_enabled())
+        return 0;
+
+    const int index = find_slot(pid);
+    if (index < 0)
+        return 0;
+    ProcessSlot *slot = &processes[index];
+    if (slot->info.state == UNIVERSE_PROCESS_ZOMBIE ||
+        slot->info.image_loaded || slot->info.mapped_page_count != 0)
+        return 0;
+
+    const uint8_t *bytes = (const uint8_t *)image;
+    ProcessElf64Header header;
+    copy_bytes((uint8_t *)&header, bytes, sizeof(header));
+
+    if (header.ident[0] != 0x7F || header.ident[1] != 'E' ||
+        header.ident[2] != 'L' || header.ident[3] != 'F' ||
+        header.ident[4] != 2 || header.ident[5] != 1 ||
+        header.ident[6] != 1 || header.type != 2 ||
+        header.machine != 62 || header.version != 1 ||
+        header.header_size < sizeof(ProcessElf64Header) ||
+        header.program_header_entry_size !=
+            sizeof(ProcessElf64ProgramHeader) ||
+        header.program_header_count == 0 ||
+        header.program_header_count > PROCESS_ELF_MAX_SEGMENTS ||
+        header.program_header_offset < header.header_size ||
+        !image_range_valid(header.program_header_offset,
+            (uint64_t)header.program_header_count *
+                sizeof(ProcessElf64ProgramHeader), image_size))
+        return 0;
+
+    const uint64_t stack_base =
+        PROCESS_USER_LIMIT -
+        ((uint64_t)PROCESS_USER_STACK_PAGES * PROCESS_PAGE_SIZE);
+    ProcessElfLoadSegment segments[PROCESS_ELF_MAX_SEGMENTS];
+    uint32_t segment_count = 0;
+    uint64_t total_pages = PROCESS_USER_STACK_PAGES;
+    int entry_is_executable = 0;
+
+    for (uint32_t i = 0; i < header.program_header_count; ++i) {
+        const uint64_t ph_offset = header.program_header_offset +
+            (uint64_t)i * sizeof(ProcessElf64ProgramHeader);
+        ProcessElf64ProgramHeader ph;
+        copy_bytes((uint8_t *)&ph, bytes + ph_offset, sizeof(ph));
+
+        if (ph.type == 2 || ph.type == 3 || ph.type == 7)
+            return 0; /* PT_DYNAMIC, PT_INTERP, and PT_TLS are unsupported. */
+        if (ph.type != 1)
+            continue; /* Ignore non-load metadata such as PT_NOTE/PT_PHDR. */
+        if (ph.memory_size == 0)
+            continue;
+        if ((ph.flags & ~7U) != 0 || !(ph.flags & 4U) ||
+            ((ph.flags & 3U) == 3U) ||
+            ph.file_size > ph.memory_size ||
+            !image_range_valid(ph.offset, ph.file_size, image_size) ||
+            ph.virtual_address < PROCESS_PAGE_SIZE ||
+            ph.virtual_address >= stack_base ||
+            ph.memory_size > stack_base - ph.virtual_address ||
+            ((ph.virtual_address ^ ph.offset) & (PROCESS_PAGE_SIZE - 1ULL)) != 0 ||
+            (ph.alignment > 1 &&
+             (!power_of_two(ph.alignment) ||
+              ((ph.virtual_address - ph.offset) & (ph.alignment - 1ULL)) != 0)))
+            return 0;
+        if ((ph.flags & 1U) && ph.file_size == 0)
+            return 0;
+
+        const uint64_t end = ph.virtual_address + ph.memory_size;
+        const uint64_t page_start =
+            ph.virtual_address & ~(PROCESS_PAGE_SIZE - 1ULL);
+        const uint64_t page_end =
+            (end + PROCESS_PAGE_SIZE - 1ULL) &
+            ~(PROCESS_PAGE_SIZE - 1ULL);
+        if (page_end > stack_base || page_end <= page_start)
+            return 0;
+
+        for (uint32_t j = 0; j < segment_count; ++j) {
+            if (page_start < segments[j].page_end &&
+                segments[j].page_start < page_end)
+                return 0; /* Avoid ambiguous shared-page permissions. */
+        }
+
+        const uint64_t segment_pages =
+            (page_end - page_start) / PROCESS_PAGE_SIZE;
+        if (segment_pages > UNIVERSE_PROCESS_MAX_PAGES - total_pages)
+            return 0;
+        total_pages += segment_pages;
+
+        if ((ph.flags & 1U) &&
+            header.entry >= ph.virtual_address && header.entry < end)
+            entry_is_executable = 1;
+
+        segments[segment_count].header = ph;
+        segments[segment_count].page_start = page_start;
+        segments[segment_count].page_end = page_end;
+        ++segment_count;
+    }
+
+    if (segment_count == 0 || !entry_is_executable ||
+        total_pages > UNIVERSE_PROCESS_MAX_PAGES)
+        return 0;
+
+    for (uint32_t i = 0; i < segment_count; ++i) {
+        const ProcessElfLoadSegment *segment = &segments[i];
+        const uint32_t flags = segment->header.flags;
+        uint64_t page_flags = UNIVERSE_VMM_USER;
+        if (flags & 2U)
+            page_flags |= UNIVERSE_VMM_WRITE | UNIVERSE_VMM_NO_EXECUTE;
+        else if (!(flags & 1U))
+            page_flags |= UNIVERSE_VMM_NO_EXECUTE;
+
+        for (uint64_t va = segment->page_start;
+             va < segment->page_end; va += PROCESS_PAGE_SIZE) {
+            if (!universe_process_allocate_page(pid, va, page_flags)) {
+                (void)release_process_pages(slot);
+                return 0;
+            }
+        }
+    }
+
+    for (uint32_t i = 0; i < PROCESS_USER_STACK_PAGES; ++i) {
+        const uint64_t stack_page =
+            stack_base + (uint64_t)i * PROCESS_PAGE_SIZE;
+        if (!universe_process_allocate_page(
+                pid, stack_page,
+                UNIVERSE_VMM_USER | UNIVERSE_VMM_WRITE |
+                UNIVERSE_VMM_NO_EXECUTE)) {
+            (void)release_process_pages(slot);
+            return 0;
+        }
+    }
+
+    for (uint32_t i = 0; i < segment_count; ++i) {
+        const ProcessElf64ProgramHeader *ph = &segments[i].header;
+        if (ph->file_size != 0 &&
+            !copy_to_process(slot->info.address_space_root,
+                             ph->virtual_address,
+                             bytes + ph->offset,
+                             (size_t)ph->file_size)) {
+            (void)release_process_pages(slot);
+            return 0;
+        }
+    }
+
+    slot->info.entry_point = header.entry;
+    slot->info.user_stack_pointer = PROCESS_USER_LIMIT - 16ULL;
+    slot->info.image_loaded = 1;
+    return 1;
+}
+
 
 int universe_process_wait(uint32_t parent_pid, uint32_t child_pid,
                           int64_t *exit_code_out) {
