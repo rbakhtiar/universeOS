@@ -72,6 +72,37 @@ static void test_reserved_ranges(void) {
     assert(universe_page_alloc() == 0);
 }
 
+
+static void test_reservations_survive_later_region_additions(void) {
+    universe_memory_init();
+
+    /* Reservations may be discovered before or after usable ranges. */
+    universe_memory_reserve(0x2000, UNIVERSE_MEMORY_PAGE_SIZE);
+    universe_memory_add_region(0x1000, 4 * UNIVERSE_MEMORY_PAGE_SIZE);
+    universe_memory_add_region(0x2000, UNIVERSE_MEMORY_PAGE_SIZE);
+
+    assert(universe_memory_total_pages() == 3);
+    assert(universe_memory_free_pages() == 3);
+
+    for (unsigned int i = 0; i < 3; ++i) {
+        uint64_t page = universe_page_alloc();
+        assert(page != 0);
+        assert(page != 0x2000);
+    }
+    assert(universe_page_alloc() == 0);
+
+    /* Repeated and overlapping reservations must not corrupt the counters. */
+    universe_memory_init();
+    universe_memory_add_region(0x1000, 4 * UNIVERSE_MEMORY_PAGE_SIZE);
+    universe_memory_reserve(0x2000, 2 * UNIVERSE_MEMORY_PAGE_SIZE);
+    universe_memory_reserve(0x2000, 2 * UNIVERSE_MEMORY_PAGE_SIZE);
+    assert(universe_memory_total_pages() == 2);
+    assert(universe_memory_free_pages() == 2);
+    assert(universe_page_alloc() == 0x1000);
+    assert(universe_page_alloc() == 0x4000);
+    assert(universe_page_alloc() == 0);
+}
+
 static void test_partial_pages_are_excluded(void) {
     universe_memory_init();
 
@@ -102,6 +133,7 @@ int main(void) {
     test_hhdm_translation_and_zeroed_allocation();
     test_add_allocate_and_free();
     test_reserved_ranges();
+    test_reservations_survive_later_region_additions();
     test_partial_pages_are_excluded();
     test_overflow_and_out_of_range_inputs();
 
