@@ -171,6 +171,13 @@ static void test_isolated_user_address_spaces(void) {
         space_a, 0, pa_a, UNIVERSE_VMM_USER) == 0);
     assert(universe_vmm_space_map_page(
         space_a, va, pa_b, UNIVERSE_VMM_USER) == 0);
+    assert(universe_vmm_space_map_page(
+        space_a, va + UNIVERSE_MEMORY_PAGE_SIZE, pa_b,
+        UNIVERSE_VMM_USER | UNIVERSE_VMM_GLOBAL) == 0);
+    assert(universe_vmm_space_protect_page(
+        space_a, va, UNIVERSE_VMM_USER) == 1);
+    assert(universe_vmm_space_protect_page(
+        space_a, va, UNIVERSE_VMM_USER | UNIVERSE_VMM_GLOBAL) == 0);
 
     assert(universe_vmm_space_activate(space_a) == 1);
     assert(universe_vmm_translate(va, &translated) == 1);
