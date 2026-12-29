@@ -31,6 +31,19 @@ static uint64_t read_leaf_entry(uint64_t va) {
     uint64_t *pt = (uint64_t *)universe_phys_to_virt(pd[i2] & PTE_ADDRESS_MASK);
     return pt[i1];
 }
+static void assert_user_access_path_clear(uint64_t va) {
+    uint64_t *pml4 = (uint64_t *)universe_phys_to_virt(universe_vmm_root_physical());
+    const uint16_t i4 = (va >> 39) & 0x1FF, i3 = (va >> 30) & 0x1FF;
+    const uint16_t i2 = (va >> 21) & 0x1FF;
+    uint64_t e4 = pml4[i4];
+    assert((e4 & PTE_USER) == 0);
+    uint64_t *pdpt = (uint64_t *)universe_phys_to_virt(e4 & PTE_ADDRESS_MASK);
+    uint64_t e3 = pdpt[i3];
+    assert((e3 & PTE_USER) == 0);
+    uint64_t *pd = (uint64_t *)universe_phys_to_virt(e3 & PTE_ADDRESS_MASK);
+    assert((pd[i2] & PTE_USER) == 0);
+}
+
 static void assert_user_access_path(uint64_t va) {
     uint64_t *pml4 = (uint64_t *)universe_phys_to_virt(universe_vmm_root_physical());
     const uint16_t i4 = (va >> 39) & 0x1FF, i3 = (va >> 30) & 0x1FF;
@@ -102,6 +115,9 @@ static void test_protect_promotes_user_access_at_every_level(void) {
     assert(pa != 0);
     assert(universe_vmm_map_page(va, pa, 0) == 1);
     assert((read_leaf_entry(va) & PTE_USER) == 0);
+    assert(universe_vmm_protect_page(va + UNIVERSE_MEMORY_PAGE_SIZE,
+                                     UNIVERSE_VMM_USER) == 0);
+    assert_user_access_path_clear(va);
     assert(universe_vmm_protect_page(va, UNIVERSE_VMM_USER) == 1);
     assert((read_leaf_entry(va) & PTE_USER) != 0);
     assert_user_access_path(va);
