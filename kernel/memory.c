@@ -183,6 +183,92 @@ uint64_t universe_page_alloc(void) {
     return 0;
 }
 
+/*
+ * Allocate an aligned run of physical frames. alignment_pages must be a
+ * non-zero power of two; page zero is permanently excluded.
+ */
+uint64_t universe_page_alloc_contiguous(uint64_t page_count,
+                                         uint64_t alignment_pages) {
+    if (!memory_ready || page_count == 0 || free_pages < page_count ||
+        alignment_pages == 0 ||
+        (alignment_pages & (alignment_pages - 1ULL)) != 0)
+        return 0;
+
+    const uint64_t mask = alignment_pages - 1ULL;
+    uint64_t first = next_search_page < 1 ? 1 : next_search_page;
+    if (first > UINT64_MAX - mask)
+        first = UNIVERSE_MAX_PAGES;
+    else
+        first = (first + mask) & ~mask;
+
+    for (uint32_t pass = 0; pass < 2; ++pass) {
+        uint64_t candidate = pass == 0 ? first : alignment_pages;
+        const uint64_t limit = pass == 0 ? UNIVERSE_MAX_PAGES : first;
+
+        while (candidate < limit &&
+               candidate < UNIVERSE_MAX_PAGES &&
+               page_count <= UNIVERSE_MAX_PAGES - candidate) {
+            uint64_t offset = 0;
+            for (; offset < page_count; ++offset) {
+                const uint64_t page = candidate + offset;
+                if (!bit_test(usable_bitmap, page) ||
+                    bit_test(allocated_bitmap, page))
+                    break;
+            }
+
+            if (offset == page_count) {
+                for (uint64_t i = 0; i < page_count; ++i)
+                    bit_set(allocated_bitmap, candidate + i);
+
+                free_pages -= page_count;
+                next_search_page = candidate + page_count;
+                if (next_search_page >= UNIVERSE_MAX_PAGES)
+                    next_search_page = 1;
+
+                return candidate * UNIVERSE_PAGE_SIZE;
+            }
+
+            if (candidate > UINT64_MAX - alignment_pages)
+                break;
+            candidate += alignment_pages;
+        }
+    }
+
+    return 0;
+}
+
+/*
+ * Free a complete run only after validating every frame. A failed request
+ * leaves allocator state and accounting unchanged.
+ */
+int universe_page_free_contiguous(uint64_t address, uint64_t page_count) {
+    if (!memory_ready || address == 0 ||
+        (address % UNIVERSE_PAGE_SIZE) != 0 || page_count == 0)
+        return 0;
+
+    const uint64_t first_page = address / UNIVERSE_PAGE_SIZE;
+    if (first_page < 1 || first_page >= UNIVERSE_MAX_PAGES ||
+        page_count > UNIVERSE_MAX_PAGES - first_page)
+        return 0;
+
+    for (uint64_t i = 0; i < page_count; ++i) {
+        const uint64_t page = first_page + i;
+        if (!bit_test(usable_bitmap, page) ||
+            !bit_test(allocated_bitmap, page))
+            return 0;
+    }
+
+    for (uint64_t i = 0; i < page_count; ++i) {
+        bit_clear(allocated_bitmap, first_page + i);
+        ++free_pages;
+    }
+
+    if (first_page < next_search_page)
+        next_search_page = first_page;
+
+    return 1;
+}
+
 /* Free only frames that this allocator currently owns and has allocated. */
 int universe_page_free(uint64_t address) {
     if (!memory_ready || address == 0 ||

@@ -63,3 +63,14 @@ The RAM filesystem now also supports truncation and sparse files. Unallocated ho
 
 
 The built-in shell's `modules` command reads the compile-time module catalogue and reports its total plus active, experimental, and planned descriptor counts. It does not dynamically load modules; descriptors are architecture documentation and status metadata.
+
+
+## Contiguous frame allocation
+
+The allocator also supports aligned contiguous runs through
+universe_page_alloc_contiguous(page_count, alignment_pages). Alignment must be a
+non-zero power of two measured in 4 KiB pages. Page zero is never returned.
+universe_page_free_contiguous validates the entire run before changing any
+bitmap entries, so a partial or invalid free cannot corrupt free-page counts.
+The allocator tests cover alignment, invalid arguments, successful run reuse,
+and all-or-nothing free validation.

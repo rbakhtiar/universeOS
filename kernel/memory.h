@@ -16,6 +16,10 @@ void universe_memory_set_hhdm_offset(uint64_t offset);
 void *universe_phys_to_virt(uint64_t address);
 
 uint64_t universe_page_alloc(void);
+/* Allocate/free aligned physical runs. Alignment is a power-of-two page count. */
+uint64_t universe_page_alloc_contiguous(uint64_t page_count,
+                                         uint64_t alignment_pages);
+int universe_page_free_contiguous(uint64_t address, uint64_t page_count);
 uint64_t universe_page_alloc_zero(void);
 int universe_page_free(uint64_t address);
 

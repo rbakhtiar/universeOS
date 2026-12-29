@@ -103,6 +103,37 @@ static void test_reservations_survive_later_region_additions(void) {
     assert(universe_page_alloc() == 0);
 }
 
+static void test_contiguous_allocation_and_atomic_free(void) {
+    universe_memory_init();
+    universe_memory_add_region(0x1000, 16 * UNIVERSE_MEMORY_PAGE_SIZE);
+
+    assert(universe_page_alloc_contiguous(0, 1) == 0);
+    assert(universe_page_alloc_contiguous(1, 0) == 0);
+    assert(universe_page_alloc_contiguous(1, 3) == 0);
+
+    const uint64_t run = universe_page_alloc_contiguous(3, 4);
+    assert(run == 0x4000);
+    assert((run / UNIVERSE_MEMORY_PAGE_SIZE) % 4 == 0);
+    assert(universe_memory_free_pages() == 13);
+
+    /* A misaligned address and a partially-free run must be rejected. */
+    assert(universe_page_free_contiguous(run + 1, 3) == 0);
+    assert(universe_page_free(run) == 1);
+    assert(universe_page_free_contiguous(run, 3) == 0);
+    assert(universe_memory_free_pages() == 14);
+
+    assert(universe_page_free(run + UNIVERSE_MEMORY_PAGE_SIZE) == 1);
+    assert(universe_page_free(run + 2 * UNIVERSE_MEMORY_PAGE_SIZE) == 1);
+    assert(universe_memory_free_pages() == 16);
+
+    const uint64_t second_run = universe_page_alloc_contiguous(2, 2);
+    assert(second_run == 0x4000);
+    assert(universe_memory_free_pages() == 14);
+    assert(universe_page_free_contiguous(second_run, 2) == 1);
+    assert(universe_memory_free_pages() == 16);
+    assert(universe_page_free_contiguous(second_run, 2) == 0);
+}
+
 static void test_partial_pages_are_excluded(void) {
     universe_memory_init();
 
@@ -134,6 +165,7 @@ int main(void) {
     test_add_allocate_and_free();
     test_reserved_ranges();
     test_reservations_survive_later_region_additions();
+    test_contiguous_allocation_and_atomic_free();
     test_partial_pages_are_excluded();
     test_overflow_and_out_of_range_inputs();
 
