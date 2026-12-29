@@ -159,6 +159,16 @@ int main(void) {
     assert(size == 700 && (attributes & 0x10U) == 0);
     assert(universe_fat32_stat("/DOCS", &size, &attributes));
     assert((attributes & 0x10U) != 0);
+    char listing[128] = {0};
+    const int64_t listed =
+        universe_fat32_list_directory("/", listing, sizeof(listing));
+    assert(listed >= 15 && listed < (int64_t)sizeof(listing));
+    assert(listing[0] != '\0');
+    assert(universe_fat32_list_directory("/DOCS", listing, sizeof(listing)) > 0);
+    assert(listing[0] == 'N' && listing[1] == 'O' && listing[2] == 'T');
+    assert(universe_fat32_list_directory(
+        "/README.TXT", listing, sizeof(listing)) == -1);
+    assert(universe_fat32_list_directory("/", listing, 1) == -1);
     assert(!universe_fat32_stat("/MISSING.TXT", &size, 0));
     assert(universe_fat32_stat("/EMPTY.TXT", &size, &attributes));
     assert(size == 0);
