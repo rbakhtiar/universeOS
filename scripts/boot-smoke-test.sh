@@ -129,6 +129,12 @@ if ! grep -Fq "[UniverseOS] legacy ATA PIO devices=" "$LOG"; then
     exit 1
 fi
 
+if ! grep -Eq "\\[UniverseOS\\] (FAT32 volume mounted|no mountable FAT32 volume found)" "$LOG"; then
+    echo "UniverseOS did not complete FAT32 volume discovery." >&2
+    cat "$LOG" >&2
+    exit 1
+fi
+
 if ! grep -Fq "[UniverseOS] module runtime online; ready=11/100" "$LOG"; then
     echo "UniverseOS module runtime did not initialize all bound modules." >&2
     cat "$LOG" >&2
