@@ -62,7 +62,7 @@ static int valid_component(const char *component, size_t length) {
         return 0;
 
     for (size_t i = 0; i < length; ++i) {
-        if (component[i] == '\\' || component[i] == ':')
+        if (component[i] == '/' || component[i] == '\\' || component[i] == ':')
             return 0;
     }
 
