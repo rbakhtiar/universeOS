@@ -12,6 +12,7 @@
 #include "device.h"
 #include "pci.h"
 #include "block.h"
+#include "ata_pio.h"
 #include "fat32.h"
 #include "modules/module.h"
 #include "modules/core/module_registry/runtime.h"
@@ -1308,6 +1309,10 @@ extern "C" void kernel_main() {
     universe::serial::print("[UniverseOS] block-device registry initialized\\n");
 
     const uint32_t pci_count = universe_pci_scan();
+    const int ata_count = universe_ata_pio_init();
+    universe::serial::print("[UniverseOS] legacy ATA PIO devices=");
+    universe::serial::print_dec(ata_count < 0 ? 0U : (uint64_t)ata_count);
+    universe::serial::print("\n");
     universe::serial::print("[UniverseOS] PCI scan complete; devices=");
     universe::serial::print_dec(pci_count);
     universe::serial::print("\n");
