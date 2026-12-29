@@ -122,3 +122,5 @@ hooks and boot-time self-tests: `core.boot`, `core.module_registry`,
 `memory.virtual`, `memory.heap`, `storage.ramfs`, and `drivers.ps2`.
 Other folders remain experimental or planned according to their descriptor
 status; a folder existing does not mean the feature is finished.
+
+The built-in shell's `modules` command summarizes catalogue labels; `module-status` summarizes the separate runtime states (bound, ready, and failed) for modules with linked operations.

@@ -48,7 +48,7 @@ Use open pull requests and GitHub Actions runs to review staged work. New kernel
 
 ## Built-in shell
 
-The development desktop includes a small command line for system information and the RAM filesystem. Try `help`, `uname`, `meminfo`, `uptime`, `devices`, `modules`, `ls`, `cat /etc/boot.txt`, `mkdir /tmp`, `touch /tmp/note`, and `write /tmp/note hello`. This shell currently runs inside the kernel and is intended for development only.
+The development desktop includes a small command line for system information and the RAM filesystem. Try `help`, `uname`, `meminfo`, `uptime`, `devices`, `modules`, `module-status`, `ls`, `cat /etc/boot.txt`, `mkdir /tmp`, `touch /tmp/note`, and `write /tmp/note hello`. This shell currently runs inside the kernel and is intended for development only.
 
 ## 100-module architecture
 
@@ -66,3 +66,5 @@ to stop a dependency while a dependent module is still running.
 The remaining catalogue entries are not claimed as implemented. Planned
 modules have no executable registration, and experimental entries remain
 separate from the ten modules currently exercised by the runtime.
+
+The `modules` command reports the catalogue states. `module-status` reports linked runtime modules that have bound, reached READY, or failed their startup/self-test hooks.

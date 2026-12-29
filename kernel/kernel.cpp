@@ -698,7 +698,7 @@ namespace Desktop {
             return;
         }
         if (text_equals(input, "help")) {
-            set_status("HELP: help uname meminfo uptime devices modules ls cat write mkdir touch echo clear");
+            set_status("HELP: help uname meminfo uptime devices modules module-status ls cat write mkdir touch echo clear");
             return;
         }
         if (text_equals(input, "uname")) {
@@ -783,6 +783,32 @@ namespace Desktop {
             set_status(message);
             return;
         }
+        if (text_equals(input, "module-status")) {
+            const size_t ready =
+                universe_module_runtime_count(UNIVERSE_MODULE_RUNTIME_READY);
+            const size_t bound = universe_module_runtime_bound_count();
+            const size_t failed =
+                universe_module_runtime_count(UNIVERSE_MODULE_RUNTIME_FAILED);
+
+            char message[64] = "RUNTIME READY ";
+            size_t position = 13;
+            append_number(message + position, sizeof(message) - position, ready);
+            while (message[position]) ++position;
+
+            message[position++] = '/';
+            message[position] = '\0';
+            append_number(message + position, sizeof(message) - position, bound);
+            while (message[position]) ++position;
+
+            const char failed_label[] = " FAILED ";
+            for (size_t i = 0; i < sizeof(failed_label); ++i)
+                message[position++] = failed_label[i];
+
+            append_number(message + position, sizeof(message) - position, failed);
+            set_status(message);
+            return;
+        }
+
         if (text_equals(input, "clear")) {
             set_status("TERMINAL STATUS CLEARED");
             return;
