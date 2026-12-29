@@ -27,6 +27,8 @@ int universe_vmm_space_activate(uint64_t space_root);
 int universe_vmm_space_destroy(uint64_t space_root);
 int universe_vmm_space_map_page(uint64_t space_root, uint64_t virtual_address,
                                 uint64_t physical_address, uint64_t flags);
+int universe_vmm_space_protect_page(uint64_t space_root,
+                                    uint64_t virtual_address, uint64_t flags);
 int universe_vmm_space_unmap_page(uint64_t space_root, uint64_t virtual_address,
                                   uint64_t *physical_address_out);
 int universe_vmm_space_translate(uint64_t space_root, uint64_t virtual_address,
