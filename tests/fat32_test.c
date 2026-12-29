@@ -162,8 +162,12 @@ int main(void) {
     char listing[128] = {0};
     const int64_t listed =
         universe_fat32_list_directory("/", listing, sizeof(listing));
-    assert(listed >= 15 && listed < (int64_t)sizeof(listing));
-    assert(listing[0] != '\0');
+    assert(listed > 0 && listed < (int64_t)sizeof(listing));
+    assert(listing[0] == 'R' && listing[1] == 'E');
+    assert(listing[10] == '\n');
+    assert(listing[11] == 'D' && listing[12] == 'O');
+    assert(listing[13] == 'C' && listing[14] == 'S');
+    assert(listing[15] == '/');
     assert(universe_fat32_list_directory("/DOCS", listing, sizeof(listing)) > 0);
     assert(listing[0] == 'N' && listing[1] == 'O' && listing[2] == 'T');
     assert(universe_fat32_list_directory(
