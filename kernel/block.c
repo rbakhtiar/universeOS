@@ -81,8 +81,7 @@ int universe_block_register(const char *name, uint32_t sector_size,
     if (!valid_name(name) || !valid_sector_size(sector_size) ||
         sector_count == 0 ||
         sector_count > UINT64_MAX / (uint64_t)sector_size ||
-        !operations || !operations->read || !operations->write ||
-        !device_id_out)
+        !operations || !operations->read || !device_id_out)
         return 0;
 
     int free_slot = -1;
@@ -153,6 +152,7 @@ int universe_block_get_info(uint32_t device_id,
     info_out->device_id = slot->id;
     info_out->sector_size = slot->sector_size;
     info_out->sector_count = slot->sector_count;
+    info_out->read_only = slot->operations.write == 0 ? 1U : 0U;
     for (size_t i = 0; i <= UNIVERSE_BLOCK_NAME_MAX; ++i)
         info_out->name[i] = slot->name[i];
     return 1;
@@ -187,7 +187,8 @@ int universe_block_write(uint32_t device_id, uint64_t lba,
     if (index < 0)
         return 0;
     const UniverseBlockSlot *slot = &devices[index];
-    if (!valid_transfer(slot, lba, sector_count, buffer))
+    if (!slot->operations.write ||
+        !valid_transfer(slot, lba, sector_count, buffer))
         return 0;
     if (sector_count == 0)
         return 1;
