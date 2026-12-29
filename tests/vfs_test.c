@@ -74,11 +74,26 @@ static void test_offset_writes_and_limits(void) {
     assert(universe_vfs_read("/etc", 0, check, sizeof(check)) == -1);
 }
 
+
+static void test_directory_listing(void) {
+    char listing[64] = {};
+    assert(universe_vfs_list("/etc", listing, sizeof(listing)) > 0);
+    assert(listing[0] == 'l');
+    assert(listing[5] == 'b');
+    assert(universe_vfs_list("/etc/boot.txt", listing, sizeof(listing)) == -1);
+    assert(universe_vfs_list("/etc", listing, 1) == -1);
+
+    char root_listing[64] = {};
+    assert(universe_vfs_list("/", root_listing, sizeof(root_listing)) == 1);
+    assert(root_listing[0] == 'e');
+}
+
 int main(void) {
     setup_vfs();
     test_directories_and_paths();
     test_file_io_across_pages();
     test_offset_writes_and_limits();
+    test_directory_listing();
 
     puts("UniverseOS VFS tests: PASS");
     return 0;

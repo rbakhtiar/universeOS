@@ -336,3 +336,36 @@ int universe_vfs_get_size(const char *path, uint64_t *size_out) {
     *size_out = nodes[index].size;
     return 1;
 }
+
+
+int64_t universe_vfs_list(const char *path, char *buffer, uint64_t buffer_size) {
+    const int directory = resolve_path(path);
+    if (directory < 0 || nodes[directory].type != VFS_NODE_DIRECTORY ||
+        !buffer || buffer_size == 0)
+        return -1;
+
+    uint64_t used = 0;
+    int found = 0;
+
+    for (uint32_t i = 1; i < node_count; ++i) {
+        const VfsNode *node = &nodes[i];
+        if (!node->active || node->parent != (uint16_t)directory)
+            continue;
+
+        const size_t name_length = string_length(node->name);
+        const uint64_t separator = found ? 1ULL : 0ULL;
+        if (used >= buffer_size ||
+            separator + name_length > buffer_size - 1ULL - used)
+            return -1;
+
+        if (separator)
+            buffer[used++] = ' ';
+        for (size_t j = 0; j < name_length; ++j)
+            buffer[used++] = node->name[j];
+
+        found = 1;
+    }
+
+    buffer[used] = '\0';
+    return (int64_t)used;
+}

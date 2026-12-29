@@ -44,3 +44,7 @@ The build produces build/universeOS.iso. The release script copies it to dist/Un
 ## Development status
 
 Use open pull requests and GitHub Actions runs to review staged work. New kernel foundations should remain behind a development branch until build, host tests, and emulator testing pass and the changes have been reviewed.
+
+## Built-in shell
+
+The development desktop includes a small command line for system information and the RAM filesystem. Try `help`, `uname`, `meminfo`, `uptime`, `devices`, `ls`, `cat /etc/boot.txt`, `mkdir /tmp`, `touch /tmp/note`, and `write /tmp/note hello`. This shell currently runs inside the kernel and is intended for development only.

@@ -655,6 +655,194 @@ namespace Desktop {
         }
     }
 
+    static bool text_equals(const char* left, const char* right) {
+        if (!left || !right) return false;
+        size_t i = 0;
+        while (left[i] && right[i] && left[i] == right[i]) ++i;
+        return left[i] == '\0' && right[i] == '\0';
+    }
+
+    static bool text_starts_with(const char* value, const char* prefix) {
+        if (!value || !prefix) return false;
+        size_t i = 0;
+        while (prefix[i]) {
+            if (value[i] != prefix[i]) return false;
+            ++i;
+        }
+        return true;
+    }
+
+    static void append_number(char* output, size_t capacity, uint64_t value) {
+        if (!output || capacity == 0) return;
+        char digits[21];
+        size_t count = 0;
+        do {
+            digits[count++] = static_cast<char>('0' + (value % 10));
+            value /= 10;
+        } while (value && count < sizeof(digits));
+        size_t position = 0;
+        while (count && position + 1 < capacity)
+            output[position++] = digits[--count];
+        output[position] = '\0';
+    }
+
+    static void execute_command() {
+        if (input_length == 0) {
+            set_status("EMPTY COMMAND");
+            return;
+        }
+        if (text_equals(input, "help")) {
+            set_status("HELP: help uname meminfo uptime devices ls cat write mkdir touch echo clear");
+            return;
+        }
+        if (text_equals(input, "uname")) {
+            set_status("UniverseOS x86_64 Limine kernel");
+            return;
+        }
+        if (text_equals(input, "meminfo")) {
+            char message[64] = "FREE PAGES: ";
+            append_number(message + 12, sizeof(message) - 12,
+                          universe_memory_free_pages());
+            size_t position = 12;
+            while (message[position]) ++position;
+            const char suffix[] = " / ";
+            for (size_t i = 0; i < sizeof(suffix); ++i)
+                message[position++] = suffix[i];
+            append_number(message + position, sizeof(message) - position,
+                          universe_memory_total_pages());
+            set_status(message);
+            return;
+        }
+        if (text_equals(input, "uptime")) {
+            char message[64] = "UPTIME: ";
+            append_number(message + 8, sizeof(message) - 8,
+                          universe::interrupts::timer_ticks() / 100);
+            size_t position = 8;
+            while (message[position]) ++position;
+            const char suffix[] = " SECONDS";
+            for (size_t i = 0; i < sizeof(suffix); ++i)
+                message[position++] = suffix[i];
+            set_status(message);
+            return;
+        }
+        if (text_equals(input, "devices")) {
+            set_status("DEVICES: serial0 framebuffer0 pit0 ps2-controller");
+            return;
+        }
+        if (text_equals(input, "clear")) {
+            set_status("TERMINAL STATUS CLEARED");
+            return;
+        }
+        if (text_starts_with(input, "echo ")) {
+            set_status(input + 5);
+            return;
+        }
+        if (text_equals(input, "ls") || text_starts_with(input, "ls ")) {
+            const char* path = text_equals(input, "ls") ? "/" : input + 3;
+            char listing[sizeof(status)] = {};
+            if (universe_vfs_list(path, listing, sizeof(listing)) < 0)
+                set_status("LS: PATH INVALID OR LIST TOO LONG");
+            else if (listing[0] == '\0')
+                set_status("DIRECTORY EMPTY");
+            else
+                set_status(listing);
+            return;
+        }
+        if (text_starts_with(input, "cat ")) {
+            char contents[sizeof(status)] = {};
+            const int64_t count = universe_vfs_read(
+                input + 4, 0, contents, sizeof(contents) - 1);
+            if (count < 0) {
+                set_status("CAT: FILE NOT FOUND");
+                return;
+            }
+            if (count == 0) {
+                set_status("FILE EMPTY");
+                return;
+            }
+            for (int64_t i = 0; i < count; ++i) {
+                const unsigned char c = static_cast<unsigned char>(contents[i]);
+                if (c < 32 || c > 126) contents[i] = '.';
+            }
+            contents[count] = '\0';
+            set_status(contents);
+            return;
+        }
+        if (text_starts_with(input, "mkdir ")) {
+            set_status(universe_vfs_mkdir(input + 6) ?
+                       "DIRECTORY CREATED" : "MKDIR: FAILED");
+            return;
+        }
+        if (text_starts_with(input, "touch ")) {
+            set_status(universe_vfs_create_file(input + 6) ?
+                       "FILE CREATED" : "TOUCH: FAILED");
+            return;
+        }
+        if (text_starts_with(input, "write ")) {
+            const char* arguments = input + 6;
+            size_t path_length = 0;
+            while (arguments[path_length] && arguments[path_length] != ' ')
+                ++path_length;
+
+            if (path_length == 0 || arguments[path_length] == '\0' ||
+                path_length >= 96) {
+                set_status("WRITE: USE write /path text");
+                return;
+            }
+
+            char path[96];
+            for (size_t i = 0; i < path_length; ++i)
+                path[i] = arguments[i];
+            path[path_length] = '\0';
+
+            const char* data = arguments + path_length + 1;
+            uint64_t existing_size = 0;
+            if (!universe_vfs_get_size(path, &existing_size) &&
+                !universe_vfs_create_file(path)) {
+                set_status("WRITE: FILE CREATE FAILED");
+                return;
+            }
+
+            size_t data_length = 0;
+            while (data[data_length]) ++data_length;
+            const int64_t written =
+                universe_vfs_write(path, 0, data, data_length);
+            set_status(written == static_cast<int64_t>(data_length) ?
+                       "FILE WRITTEN" : "WRITE: FAILED");
+            return;
+        }
+
+        set_status("UNKNOWN COMMAND - TYPE help");
+    }
+
+    static bool shell_self_test() {
+        const char* commands[] = {
+            "help", "ls /etc", "write /etc/shell.txt ready",
+            "cat /etc/shell.txt"
+        };
+        const char* expected[] = {
+            "HELP:", "logs boot.txt", "FILE WRITTEN", "ready"
+        };
+
+        for (size_t command_index = 0; command_index < 4; ++command_index) {
+            size_t length = 0;
+            while (commands[command_index][length] &&
+                   length < sizeof(input) - 1) {
+                input[length] = commands[command_index][length];
+                ++length;
+            }
+            input[length] = '\0';
+            input_length = length;
+            execute_command();
+            if (!text_starts_with(status, expected[command_index]))
+                return false;
+        }
+
+        input_length = 0;
+        input[0] = '\0';
+        return true;
+    }
+
     static void keyboard_event(char c) {
         if (c == 27) {
             if (window_open)
@@ -678,14 +866,14 @@ namespace Desktop {
         }
 
         if (c == '\n') {
-            set_status("ENTER PRESSED");
+            execute_command();
             input_length = 0;
             input[0] = 0;
             return;
         }
 
         if (c >= 32 && c <= 126 &&
-            input_length < sizeof(input) - 1) {
+            input_length < 54) {
             input[input_length++] = c;
             input[input_length] = 0;
             set_status("KEYBOARD INPUT RECEIVED");
@@ -954,6 +1142,12 @@ extern "C" void kernel_main() {
     }
 
     universe::serial::print("[UniverseOS] RAM filesystem online\n");
+
+    if (!Desktop::shell_self_test()) {
+        universe::serial::print("[UniverseOS] shell self-test failed\n");
+        for (;;) cpu_pause();
+    }
+    universe::serial::print("[UniverseOS] shell ready\n");
 
     universe::serial::print("[UniverseOS] physical memory manager online; managed pages=");
     universe::serial::print_dec(universe_memory_total_pages());

@@ -48,3 +48,7 @@ The legacy PS/2 controller code is separated from the desktop into `kernel/drive
 ## Generic device registry
 
 The kernel includes a bounded 32-entry device registry with named devices, type/state metadata, and optional read/write/control callbacks. Registration rejects duplicate or overlong names, and operations are dispatched only for online or degraded devices. The boot path registers `serial0`, `framebuffer0`, `pit0`, and `ps2-controller`; desktop input is obtained through the registry rather than calling the PS/2 driver directly. This is an initial single-core registry, not PCI enumeration, bus discovery, hot-plug, DMA management, or a complete device model.
+
+## Built-in development shell
+
+The graphical terminal executes `help`, `uname`, `meminfo`, `uptime`, `devices`, `ls [path]`, `cat path`, `mkdir path`, `touch path`, `write path text`, `echo text`, and `clear`. File and directory commands use the bounded RAM filesystem. The QEMU boot test exercises help, directory listing, file write and file read before checking the shell-ready marker. This shell is built into the kernel; it is not a user-space process and must move behind a syscall boundary before user applications are introduced.
