@@ -5,6 +5,7 @@
 #include "memory.h"
 #include "heap.h"
 #include "vmm.h"
+#include "task.h"
 #include "kernel/interrupts.hpp"
 #include "kernel/serial.hpp"
 
@@ -820,6 +821,25 @@ static bool initialize_physical_memory() {
     return universe_memory_total_pages() != 0;
 }
 
+// ---------------- COOPERATIVE KERNEL TASK TEST ----------------
+
+static uint64_t scheduler_task_a_runs = 0;
+static uint64_t scheduler_task_b_runs = 0;
+
+static void scheduler_task_a(void*) {
+    for (uint32_t i = 0; i < 4; ++i) {
+        ++scheduler_task_a_runs;
+        universe_task_yield();
+    }
+}
+
+static void scheduler_task_b(void*) {
+    for (uint32_t i = 0; i < 4; ++i) {
+        ++scheduler_task_b_runs;
+        universe_task_yield();
+    }
+}
+
 // ---------------- KERNEL ENTRY ----------------
 
 extern "C" void kernel_main() {
@@ -931,6 +951,27 @@ extern "C" void kernel_main() {
     }
 
     universe::serial::print("[UniverseOS] virtual memory manager online\n");
+
+    universe_task_init();
+    if (!universe_task_create(scheduler_task_a, nullptr) ||
+        !universe_task_create(scheduler_task_b, nullptr)) {
+        universe::serial::print("[UniverseOS] task creation failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    universe_task_run_until_idle();
+
+    if (scheduler_task_a_runs != 4 || scheduler_task_b_runs != 4 ||
+        universe_task_current_id() != 0) {
+        universe::serial::print("[UniverseOS] cooperative scheduler self-test failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    universe::serial::print("[UniverseOS] cooperative scheduler online\n");
 
     universe::serial::print("[UniverseOS] physical memory manager online; managed pages=");
     universe::serial::print_dec(universe_memory_total_pages());

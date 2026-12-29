@@ -32,3 +32,7 @@ The x86-64 VMM now walks the active four-level page-table root from CR3 using Li
 ## Legacy PIC and PIT timer interrupts
 
 The IDT includes the 16 remapped legacy PIC vectors (32-47). The 8259 PIC is remapped to avoid CPU exception vectors and all IRQs remain masked until enabled. The kernel can program PIT channel 0 at 100 Hz and enable only IRQ0. A small interrupt dispatcher counts timer ticks and sends PIC end-of-interrupt acknowledgements. The boot test waits for three real timer interrupts before declaring the timer online. Keyboard/mouse remain polled; this stage does not yet enable their IRQ lines, APIC routing, SMP, or interrupt-safe heap locking.
+
+## Cooperative kernel tasks
+
+A small round-robin cooperative scheduler now supports up to eight kernel tasks, each with a private 16 KiB kernel stack. Tasks are created with an entry function and argument, yield explicitly, and return to the kernel when all runnable tasks finish. The context switch saves/restores the x86-64 SysV callee-saved registers. This is not preemptive scheduling, does not provide privilege separation or per-process page tables, and assumes a single CPU. The QEMU startup test runs two yielding tasks and checks their completion counters.

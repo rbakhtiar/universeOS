@@ -269,3 +269,30 @@ irq_stub_table:
     dq irq13
     dq irq14
     dq irq15
+
+
+; ---------------------------------------------------------------------------
+; Cooperative context switch. Saves the x86-64 SysV callee-saved registers.
+; RDI = address to save old RSP; RSI = new saved RSP.
+; ---------------------------------------------------------------------------
+
+SECTION .text
+GLOBAL universe_context_switch
+universe_context_switch:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+
+    mov [rdi], rsp
+    mov rsp, rsi
+
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
