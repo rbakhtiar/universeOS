@@ -74,6 +74,12 @@ if ! grep -Fq "[UniverseOS] device registry online" "$LOG"; then
     exit 1
 fi
 
+if ! grep -Eq "\\[UniverseOS\\] PCI scan complete; devices=[1-9][0-9]*" "$LOG"; then
+    echo "UniverseOS PCI enumeration did not discover any devices." >&2
+    cat "$LOG" >&2
+    exit 1
+fi
+
 
 if ! grep -Fq "[UniverseOS] cooperative scheduler online" "$LOG"; then
     echo "UniverseOS cooperative scheduler self-test did not pass." >&2

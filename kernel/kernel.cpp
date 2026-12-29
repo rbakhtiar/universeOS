@@ -1077,7 +1077,7 @@ static void scheduler_task_b(void*) {
 
 static volatile uint32_t timer_callback_count = 0;
 static void kernel_timer_callback(void*) {
-    ++timer_callback_count;
+    timer_callback_count = timer_callback_count + 1;
 }
 
 // ---------------- KERNEL ENTRY ----------------
