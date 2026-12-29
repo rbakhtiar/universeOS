@@ -9,6 +9,7 @@
 #include "vfs.h"
 #include "drivers/ps2.h"
 #include "device.h"
+#include "modules/module.h"
 #include "kernel/interrupts.hpp"
 #include "kernel/serial.hpp"
 
@@ -1161,6 +1162,44 @@ extern "C" void kernel_main() {
     }
     universe::serial::print("[UniverseOS] device registry online; devices=");
     universe::serial::print_dec(universe_device_count());
+    universe::serial::print("\n");
+
+    size_t module_count = 0;
+    const UniverseModuleDescriptor *const *modules =
+        universe_module_catalog(&module_count);
+    size_t active_modules = 0;
+    size_t experimental_modules = 0;
+    size_t planned_modules = 0;
+
+    if (!modules || module_count != UNIVERSE_MODULE_EXPECTED_COUNT) {
+        universe::serial::print("[UniverseOS] module catalogue validation failed\n");
+        for (;;) cpu_pause();
+    }
+
+    for (size_t i = 0; i < module_count; ++i) {
+        if (!modules[i] || !modules[i]->id || !modules[i]->module_path) {
+            universe::serial::print("[UniverseOS] invalid module descriptor\n");
+            for (;;) cpu_pause();
+        }
+
+        if (modules[i]->state == UNIVERSE_MODULE_ACTIVE)
+            ++active_modules;
+        else if (modules[i]->state == UNIVERSE_MODULE_EXPERIMENTAL)
+            ++experimental_modules;
+        else if (modules[i]->state == UNIVERSE_MODULE_PLANNED)
+            ++planned_modules;
+        else {
+            universe::serial::print("[UniverseOS] unknown module state\n");
+            for (;;) cpu_pause();
+        }
+    }
+
+    universe::serial::print("[UniverseOS] 100-module catalogue online; active=");
+    universe::serial::print_dec(active_modules);
+    universe::serial::print(", experimental=");
+    universe::serial::print_dec(experimental_modules);
+    universe::serial::print(", planned=");
+    universe::serial::print_dec(planned_modules);
     universe::serial::print("\n");
 
     Desktop::initialize();

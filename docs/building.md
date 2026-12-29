@@ -50,3 +50,11 @@ After `./scripts/build.sh`, run:
     ./scripts/boot-smoke-test.sh
 
 The smoke test boots the BIOS ISO under QEMU TCG and checks the COM1 serial log for IDT and physical-memory initialization. The guest is stopped by a timeout because the kernel intentionally runs indefinitely. This is a startup smoke test, not a hardware compatibility or full functional test.
+
+## Module catalogue
+
+The kernel tree includes 100 subsystem module folders under `kernel/modules/`. Check their state and source links in `docs/module-map.md`. The catalogue is built into the kernel and verified by:
+
+    make test-module-catalog
+
+A passing catalogue test confirms metadata consistency only; it does not imply all listed subsystems are implemented.

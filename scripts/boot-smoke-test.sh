@@ -105,4 +105,10 @@ if grep -Fq "[UniverseOS] CPU EXCEPTION" "$LOG"; then
     exit 1
 fi
 
+if ! grep -Fq "[UniverseOS] 100-module catalogue online" "$LOG"; then
+    echo "UniverseOS 100-module catalogue was not loaded." >&2
+    cat "$LOG" >&2
+    exit 1
+fi
+
 echo "UniverseOS QEMU boot smoke test: PASS"

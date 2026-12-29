@@ -29,6 +29,9 @@ PS2_SRC := kernel/drivers/ps2.c
 DEVICE_SRC := kernel/device.c
 INTERRUPTS_SRC := kernel/interrupts.cpp
 SERIAL_SRC := kernel/src/serial.cpp
+MODULE_SRC := $(sort $(wildcard kernel/modules/*/*/module.c))
+MODULE_OBJ := $(patsubst kernel/modules/%/module.c,$(BUILD)/modules/%/module.o,$(MODULE_SRC))
+MODULE_CATALOG_OBJ := $(BUILD)/modules/catalog.o
 
 CPP_OBJ  := $(BUILD)/kernel.o
 ASM_OBJ  := $(BUILD)/arch.o
@@ -94,7 +97,7 @@ LDFLAGS := \
 	-Wl,-z,max-page-size=0x1000 \
 	-Wl,-T,kernel/linker.ld
 
-.PHONY: all clean iso check test-memory test-heap test-vfs test-device
+.PHONY: all clean iso check test test-memory test-heap test-vfs test-device test-module-catalog
 
 all: $(ISO)
 
@@ -146,6 +149,14 @@ $(INTERRUPTS_OBJ): $(INTERRUPTS_SRC) kernel/include/kernel/interrupts.hpp kernel
 $(SERIAL_OBJ): $(SERIAL_SRC) kernel/include/kernel/serial.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(SERIAL_SRC) -o $(SERIAL_OBJ)
 
+$(MODULE_CATALOG_OBJ): kernel/modules/catalog.c kernel/modules/module.h | $(BUILD)
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -Ikernel/modules -c $< -o $@
+
+$(BUILD)/modules/%/module.o: kernel/modules/%/module.c kernel/modules/module.h | $(BUILD)
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -Ikernel/modules -c $< -o $@
+
 $(ASM_OBJ): $(ASM_SRC) | $(BUILD)
 	$(NASM) -f elf64 $(ASM_SRC) -o $(ASM_OBJ)
 
@@ -156,7 +167,7 @@ $(RUST_OBJ): $(RUST_SRC) | $(BUILD)
 		$(RUST_SRC) \
 		-o $(RUST_OBJ)
 
-$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MEMORY_OBJ) $(HEAP_OBJ) $(VMM_OBJ) $(TASK_OBJ) $(VFS_OBJ) $(PS2_OBJ) $(DEVICE_OBJ) $(INTERRUPTS_OBJ) $(SERIAL_OBJ)
+$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MODULE_CATALOG_OBJ) $(MODULE_OBJ) $(MEMORY_OBJ) $(HEAP_OBJ) $(VMM_OBJ) $(TASK_OBJ) $(VFS_OBJ) $(PS2_OBJ) $(DEVICE_OBJ) $(INTERRUPTS_OBJ) $(SERIAL_OBJ)
 	$(CXX) $(LDFLAGS) \
 		$(CPP_OBJ) \
 		$(ASM_OBJ) \
@@ -192,6 +203,14 @@ test-device: | $(BUILD)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel \
 		kernel/device.c tests/device_test.c -o $(BUILD)/device-tests
 	$(BUILD)/device-tests
+
+test-module-catalog: | $(BUILD)
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel/modules \
+		kernel/modules/catalog.c $(MODULE_SRC) tests/module_catalog_test.c \
+		-o $(BUILD)/module-catalog-tests
+	$(BUILD)/module-catalog-tests
+
+test: test-memory test-heap test-vfs test-device test-module-catalog
 
 check: $(KERNEL)
 	@test -f boot/limine.conf || \
