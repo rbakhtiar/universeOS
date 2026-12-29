@@ -49,16 +49,19 @@ make test-device
 echo "[8/14] Running PCI enumeration tests..."
 make test-pci
 
-echo "[9/14] Running interrupt-controller tests..."
+echo "[9/15] Running interrupt-controller tests..."
 make test-interrupts
 
-echo "[10/14] Verifying 100-module catalogue..."
+echo "[10/15] Running cooperative task scheduler tests..."
+make test-task
+
+echo "[11/15] Verifying 100-module catalogue..."
 make test-module-catalog
 
-echo "[11/14] Testing module dependency runtime..."
+echo "[12/15] Testing module dependency runtime..."
 make test-module-runtime
 
-echo "[12/14] Building bootable ISO..."
+echo "[13/15] Building bootable ISO..."
 make clean
 make all
 
@@ -68,11 +71,11 @@ if [[ ! -s "$ISO" ]]; then
     exit 1
 fi
 
-echo "[13/14] Preparing release artifact..."
+echo "[14/15] Preparing release artifact..."
 mkdir -p dist
 cp "$ISO" dist/UniverseOS.iso
 
-echo "[14/14] Generating and verifying release metadata..."
+echo "[15/15] Generating and verifying release metadata..."
 ruby tools/release/manifest.rb dist/UniverseOS.iso
 ruby tools/release/verify.rb
 
