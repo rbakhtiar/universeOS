@@ -37,6 +37,18 @@ static void write_cr3(uint64_t physical) {
 }
 #endif
 
+static int canonical_address(uint64_t address) {
+    const uint64_t upper = address >> 48;
+    const uint64_t sign = (address >> 47) & 1ULL;
+    return sign ? upper == 0xFFFFULL : upper == 0;
+}
+static uint64_t *table_from_entry(uint64_t entry) {
+    return (uint64_t *)universe_phys_to_virt(entry & PTE_ADDRESS_MASK);
+}
+static uint64_t *table_from_physical(uint64_t physical) {
+    if ((physical & (PAGE_SIZE - 1ULL)) != 0) return 0;
+    return (uint64_t *)universe_phys_to_virt(physical);
+}
 #define VMM_MAX_ADDRESS_SPACES 64U
 static uint64_t address_spaces[VMM_MAX_ADDRESS_SPACES];
 static uint32_t address_space_count = 0;
@@ -70,18 +82,6 @@ static int shares_kernel_half(uint64_t physical) {
         if (candidate[i] != kernel[i])
             return 0;
     return 1;
-}
-static int canonical_address(uint64_t address) {
-    const uint64_t upper = address >> 48;
-    const uint64_t sign = (address >> 47) & 1ULL;
-    return sign ? upper == 0xFFFFULL : upper == 0;
-}
-static uint64_t *table_from_entry(uint64_t entry) {
-    return (uint64_t *)universe_phys_to_virt(entry & PTE_ADDRESS_MASK);
-}
-static uint64_t *table_from_physical(uint64_t physical) {
-    if ((physical & (PAGE_SIZE - 1ULL)) != 0) return 0;
-    return (uint64_t *)universe_phys_to_virt(physical);
 }
 static uint64_t *get_or_create_table(uint64_t *parent, uint16_t index,
                                      uint64_t parent_flags,
