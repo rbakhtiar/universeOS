@@ -38,3 +38,7 @@ owned by the caller.
 This is address-space infrastructure only. Ring-3 entry, per-process stacks,
 system-call entry, executable loading, and scheduler integration are separate
 features and are not enabled by this API alone.
+
+User-space page mappings also expose a per-space protection operation. Global
+TLB mappings are rejected for user pages so that user translations cannot
+survive an address-space switch as global entries.
