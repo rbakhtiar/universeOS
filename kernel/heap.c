@@ -5,6 +5,7 @@
 #include "heap.h"
 
 #define UNIVERSE_HEAP_MAGIC 0x554E495645525345ULL
+#define UNIVERSE_LARGE_HEAP_MAGIC 0x554E494C41524745ULL
 #define UNIVERSE_HEAP_PAGE_SIZE 4096ULL
 #define UNIVERSE_HEAP_CLASS_COUNT 8ULL
 #define UNIVERSE_HEAP_MAX_BLOCKS 256ULL
@@ -22,6 +23,14 @@ typedef struct UniverseSlabPage {
     uint64_t allocation_bitmap[4];
 } UniverseSlabPage;
 
+typedef struct UniverseLargeAllocation {
+    uint64_t magic;
+    uint64_t physical_address;
+    uint64_t page_count;
+    size_t requested_size;
+    struct UniverseLargeAllocation *next;
+} UniverseLargeAllocation;
+
 static const uint32_t block_sizes[UNIVERSE_HEAP_CLASS_COUNT] = {
     16, 32, 64, 128, 256, 512, 1024, 2048
 };
@@ -30,8 +39,10 @@ static const uint32_t block_sizes[UNIVERSE_HEAP_CLASS_COUNT] = {
     (((value) + ((alignment) - 1ULL)) & ~((alignment) - 1ULL))
 
 #define HEAP_DATA_OFFSET ALIGN_UP(sizeof(UniverseSlabPage), 16ULL)
+#define LARGE_DATA_OFFSET ALIGN_UP(sizeof(UniverseLargeAllocation), 16ULL)
 
 static UniverseSlabPage *slab_lists[UNIVERSE_HEAP_CLASS_COUNT];
+static UniverseLargeAllocation *large_allocations = 0;
 static int heap_ready = 0;
 
 static int is_allocated(const UniverseSlabPage *page, uint32_t index) {
@@ -50,7 +61,7 @@ void universe_heap_init(void) {
     if (heap_ready)
         return;
 
-    /* slab_lists is zero-initialized in the kernel's .bss segment. */
+    /* Lists use static .bss storage and the heap is single-core at this stage. */
     heap_ready = universe_memory_total_pages() != 0;
 }
 
@@ -103,6 +114,48 @@ static UniverseSlabPage *create_slab(uint32_t class_index) {
     return page;
 }
 
+static void *allocate_large(size_t size) {
+    if (size > (size_t)(UINT64_MAX - LARGE_DATA_OFFSET))
+        return 0;
+
+    const uint64_t total_bytes = (uint64_t)size + LARGE_DATA_OFFSET;
+    const uint64_t page_count =
+        total_bytes / UNIVERSE_HEAP_PAGE_SIZE +
+        ((total_bytes % UNIVERSE_HEAP_PAGE_SIZE) != 0);
+
+    if (page_count == 0 ||
+        page_count > UINT64_MAX / UNIVERSE_HEAP_PAGE_SIZE)
+        return 0;
+
+    const uint64_t physical =
+        universe_page_alloc_contiguous(page_count, 1);
+    if (physical == 0)
+        return 0;
+
+    UniverseLargeAllocation *allocation =
+        (UniverseLargeAllocation *)universe_phys_to_virt(physical);
+    if (!allocation) {
+        (void)universe_page_free_contiguous(physical, page_count);
+        return 0;
+    }
+
+    /* Contiguous frame allocation is not implicitly zeroed. */
+    volatile uint8_t *bytes = (volatile uint8_t *)allocation;
+    const uint64_t allocation_bytes =
+        page_count * UNIVERSE_HEAP_PAGE_SIZE;
+    for (uint64_t i = 0; i < allocation_bytes; ++i)
+        bytes[i] = 0;
+
+    allocation->magic = UNIVERSE_LARGE_HEAP_MAGIC;
+    allocation->physical_address = physical;
+    allocation->page_count = page_count;
+    allocation->requested_size = size;
+    allocation->next = large_allocations;
+    large_allocations = allocation;
+
+    return (uint8_t *)allocation + LARGE_DATA_OFFSET;
+}
+
 void *universe_kmalloc(size_t size) {
     if (!heap_ready)
         return 0;
@@ -111,7 +164,7 @@ void *universe_kmalloc(size_t size) {
         size = 1;
 
     if (size > UNIVERSE_HEAP_MAX_ALLOCATION)
-        return 0;
+        return allocate_large(size);
 
     uint32_t class_index = 0;
     while (class_index < UNIVERSE_HEAP_CLASS_COUNT &&
@@ -162,13 +215,41 @@ int universe_kfree(void *pointer) {
     if (!heap_ready)
         return 0;
 
-    /*
-     * Search only heap-owned slab lists before reading any page metadata.
-     * This makes invalid pointers safe to reject instead of blindly masking
-     * an arbitrary virtual address and dereferencing it as a slab header.
-     */
     const uintptr_t address = (uintptr_t)pointer;
 
+    /* Match exact large-allocation payload pointers before inspecting metadata. */
+    UniverseLargeAllocation **large_link = &large_allocations;
+    while (*large_link) {
+        UniverseLargeAllocation *allocation = *large_link;
+        void *payload = (uint8_t *)allocation + LARGE_DATA_OFFSET;
+
+        if (payload == pointer) {
+            if (allocation->magic != UNIVERSE_LARGE_HEAP_MAGIC ||
+                allocation->page_count == 0 ||
+                allocation->page_count >
+                    UINT64_MAX / UNIVERSE_HEAP_PAGE_SIZE)
+                return 0;
+
+            *large_link = allocation->next;
+            const uint64_t physical = allocation->physical_address;
+            const uint64_t page_count = allocation->page_count;
+
+            if (!universe_page_free_contiguous(physical, page_count)) {
+                allocation->next = large_allocations;
+                large_allocations = allocation;
+                return 0;
+            }
+
+            return 1;
+        }
+
+        large_link = &allocation->next;
+    }
+
+    /*
+     * Search only heap-owned slab lists before reading page metadata.
+     * Invalid pointers are rejected without dereferencing arbitrary memory.
+     */
     for (uint32_t class_index = 0;
          class_index < UNIVERSE_HEAP_CLASS_COUNT;
          ++class_index) {

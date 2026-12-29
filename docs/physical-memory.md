@@ -24,7 +24,7 @@ Run the host-side allocator tests with `make test-memory`. The tests cover reser
 
 ## Early kernel heap
 
-UniverseOS now includes a single-core slab heap for small kernel allocations. It obtains zeroed 4 KiB pages from the physical frame allocator and maps them through the Limine HHDM. Size classes are 16, 32, 64, 128, 256, 512, 1024, and 2048 bytes. Requests larger than 2048 bytes are rejected. Blocks are 16-byte aligned, allocation state is tracked to reject invalid/double frees, and empty slabs are returned to the page allocator. The current implementation is not synchronized for SMP or concurrent interrupt use; introduce locks/IRQ-safe allocation rules before enabling those execution paths.
+UniverseOS now includes a single-core slab heap for small kernel allocations. It obtains zeroed 4 KiB pages from the physical frame allocator and maps them through the Limine HHDM. Size classes are 16, 32, 64, 128, 256, 512, 1024, and 2048 bytes. Larger requests use contiguous page-backed allocations, zeroed through the HHDM, with private metadata and exact-pointer free validation. Both allocation paths return their backing frames to the page allocator. Blocks and large payloads are 16-byte aligned. The heap remains single-core and unsynchronized; do not use it from concurrent interrupt paths or SMP code yet. The current implementation is not synchronized for SMP or concurrent interrupt use; introduce locks/IRQ-safe allocation rules before enabling those execution paths.
 
 ## Early virtual-memory manager
 

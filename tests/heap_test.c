@@ -39,7 +39,6 @@ static void test_size_classes_and_alignment(void) {
         assert(universe_kfree(pointer) == 0);
     }
 
-    assert(universe_kmalloc(2049) == 0);
     assert(universe_kmalloc((size_t)-1) == 0);
     assert(universe_memory_free_pages() == TEST_PAGE_COUNT);
 }
@@ -71,11 +70,43 @@ static void test_slab_growth_and_reclamation(void) {
     assert(universe_memory_free_pages() == TEST_PAGE_COUNT);
 }
 
+static void test_large_allocations_and_reclamation(void) {
+    void *two_kib_plus = universe_kmalloc(2049);
+    assert(two_kib_plus != 0);
+    assert(((uintptr_t)two_kib_plus & 15U) == 0);
+    ((uint8_t *)two_kib_plus)[0] = 0xA5;
+    ((uint8_t *)two_kib_plus)[2048] = 0x5A;
+    assert(((uint8_t *)two_kib_plus)[0] == 0xA5);
+    assert(((uint8_t *)two_kib_plus)[2048] == 0x5A);
+    assert(universe_memory_free_pages() == TEST_PAGE_COUNT - 1);
+    assert(universe_kfree((uint8_t *)two_kib_plus + 1) == 0);
+    assert(universe_kfree(two_kib_plus) == 1);
+    assert(universe_kfree(two_kib_plus) == 0);
+
+    void *multi_page = universe_kmalloc(9000);
+    assert(multi_page != 0);
+    assert(((uintptr_t)multi_page & 15U) == 0);
+    ((uint8_t *)multi_page)[0] = 0x11;
+    ((uint8_t *)multi_page)[4095] = 0x22;
+    ((uint8_t *)multi_page)[8999] = 0x33;
+    assert(((uint8_t *)multi_page)[0] == 0x11);
+    assert(((uint8_t *)multi_page)[4095] == 0x22);
+    assert(((uint8_t *)multi_page)[8999] == 0x33);
+    assert(universe_memory_free_pages() == TEST_PAGE_COUNT - 3);
+    assert(universe_kfree(multi_page) == 1);
+    assert(universe_memory_free_pages() == TEST_PAGE_COUNT);
+
+    /* An impossible contiguous request must leave accounting unchanged. */
+    assert(universe_kmalloc(TEST_PAGE_COUNT * UNIVERSE_MEMORY_PAGE_SIZE) == 0);
+    assert(universe_memory_free_pages() == TEST_PAGE_COUNT);
+}
+
 int main(void) {
     setup_heap();
     test_size_classes_and_alignment();
     test_invalid_and_null_frees();
     test_slab_growth_and_reclamation();
+    test_large_allocations_and_reclamation();
 
     puts("UniverseOS kernel heap tests: PASS");
     return 0;
