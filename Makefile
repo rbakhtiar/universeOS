@@ -172,6 +172,8 @@ $(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MODULE_CATALOG_OBJ) $(MODULE_OBJ)
 		$(CPP_OBJ) \
 		$(ASM_OBJ) \
 		$(RUST_OBJ) \
+		$(MODULE_CATALOG_OBJ) \
+		$(MODULE_OBJ) \
 		$(MEMORY_OBJ) \
 		$(HEAP_OBJ) \
 		$(VMM_OBJ) \
