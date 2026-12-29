@@ -194,16 +194,17 @@ int universe_vmm_space_map_page(uint64_t space_root, uint64_t virtual_address,
                                 uint64_t physical_address, uint64_t flags) {
     if (!address_space_registered(space_root) ||
         !user_virtual_address(virtual_address) ||
-        !(flags & PTE_USER))
+        !(flags & PTE_USER) || (flags & PTE_GLOBAL))
         return 0;
     return map_page_in_root(space_root, virtual_address, physical_address, flags);
 }
 
-int universe_vmm_protect_page(uint64_t virtual_address, uint64_t flags) {
+static int protect_page_in_root(uint64_t root, uint64_t virtual_address,
+                                uint64_t flags) {
     if (!vmm_ready || !canonical_address(virtual_address) ||
         (virtual_address & (PAGE_SIZE - 1ULL)) != 0 ||
         (flags & ~VMM_ALLOWED_FLAGS) != 0) return 0;
-    uint64_t *pml4 = table_from_physical(read_cr3() & PTE_ADDRESS_MASK);
+    uint64_t *pml4 = table_from_physical(root);
     if (!pml4) return 0;
     const uint16_t i4 = (virtual_address >> 39) & 0x1FF;
     const uint16_t i3 = (virtual_address >> 30) & 0x1FF;
@@ -237,9 +238,24 @@ int universe_vmm_protect_page(uint64_t virtual_address, uint64_t flags) {
         pd[i2] = e2 | PTE_USER;
     }
     pt[i1] = (old_entry & PTE_ADDRESS_MASK) | PTE_PRESENT | flags;
-    invalidate_page(virtual_address);
+    if ((read_cr3() & PTE_ADDRESS_MASK) == root)
+        invalidate_page(virtual_address);
     return 1;
 }
+int universe_vmm_protect_page(uint64_t virtual_address, uint64_t flags) {
+    if (!vmm_ready) return 0;
+    return protect_page_in_root(read_cr3() & PTE_ADDRESS_MASK,
+                                virtual_address, flags);
+}
+
+int universe_vmm_space_protect_page(uint64_t space_root,
+                                    uint64_t virtual_address, uint64_t flags) {
+    if (!address_space_registered(space_root) ||
+        !user_virtual_address(virtual_address) || (flags & PTE_GLOBAL))
+        return 0;
+    return protect_page_in_root(space_root, virtual_address, flags);
+}
+
 static int unmap_page_in_root(uint64_t root, uint64_t virtual_address,
                               uint64_t *physical_address_out) {
     if (!vmm_ready || !canonical_address(virtual_address) ||
