@@ -2,13 +2,23 @@
 
 - **Module ID:** `storage.block`
 - **Subsystem:** Storage Devices
-- **Status:** PLANNED
+- **Status:** EXPERIMENTAL
 - **Catalogue path:** `kernel/modules/storage/block`
-- **Current implementation reference:** Not implemented yet
+- **Implementation:** `kernel/block.c; kernel/block.h`
+- **Host tests:** `tests/block_test.c`
 
-Sector-oriented read/write interface for persistent devices.
+A generic registry for whole-sector block endpoints. Drivers provide read/write
+callbacks, an optional flush callback, context, sector size, and capacity. The
+registry validates device identity, names, sector-size constraints, capacity
+overflow, transfer bounds, and stale IDs. IDs avoid collisions with currently
+registered devices, including across counter wraparound.
 
-This folder currently contains its catalogue descriptor and design contract only. The feature is planned, not implemented; do not treat this directory as working kernel functionality.
+The abstraction is compiled into the kernel and host-tested with a mock
+RAM-backed endpoint. It is not yet connected to a physical ATA/AHCI, NVMe, USB
+mass-storage, or boot-time RAM-disk driver. The current RAM filesystem remains
+volatile, and the registry is single-core without internal locking.
 
 ## Next engineering milestone
-Implement the smallest testable vertical slice, add host tests, integrate behind a stable interface, and verify it in the emulator.
+
+Add a hardware-backed or boot-provided block driver, then layer a persistent
+filesystem and mount lifecycle over this interface.
