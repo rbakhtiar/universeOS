@@ -210,7 +210,9 @@ int universe_task_test_mark_finished(uint32_t task_id) {
         return 0;
 
     for (uint32_t i = 0; i < UNIVERSE_TASK_MAX; ++i) {
-        if (tasks[i].id == task_id && tasks[i].state != TASK_UNUSED) {
+        if (tasks[i].id == task_id &&
+            tasks[i].state != TASK_UNUSED &&
+            tasks[i].state != TASK_FINISHED) {
             tasks[i].state = TASK_FINISHED;
             return 1;
         }
