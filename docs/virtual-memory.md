@@ -52,3 +52,6 @@ the CPU has enabled it. User address-space operations reject writable pages
 that are not marked no-execute, preventing writable-and-executable user
 mappings through these APIs. CPUs without NX can still boot, but the VMM
 reports the feature unavailable and rejects NX mappings.
+
+The W^X restriction applies to generic VMM mapping/protection as well as
+address-space-specific APIs: any user+writable mapping must also be no-execute.
