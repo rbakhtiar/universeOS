@@ -141,12 +141,63 @@ static void test_unmap_reclaims_empty_page_table_levels(void) {
     assert(universe_page_free(pa) == 1);
     assert(universe_memory_free_pages() == free_before);
 }
+static void test_isolated_user_address_spaces(void) {
+    setup_memory(64);
+    const uint64_t kernel_root = universe_vmm_root_physical();
+    const uint64_t va = 0x0000000040000000ULL;
+    const uint64_t pa_a = universe_page_alloc_zero();
+    const uint64_t pa_b = universe_page_alloc_zero();
+    assert(pa_a && pa_b && pa_a != pa_b);
+
+    const uint64_t space_a = universe_vmm_space_create();
+    const uint64_t space_b = universe_vmm_space_create();
+    assert(space_a && space_b && space_a != space_b);
+
+    assert(universe_vmm_space_map_page(
+        space_a, va, pa_a, UNIVERSE_VMM_USER | UNIVERSE_VMM_WRITE) == 1);
+    assert(universe_vmm_space_map_page(
+        space_b, va, pa_b, UNIVERSE_VMM_USER) == 1);
+
+    uint64_t translated = 0;
+    assert(universe_vmm_space_translate(space_a, va + 73, &translated) == 1);
+    assert(translated == pa_a + 73);
+    assert(universe_vmm_space_translate(space_b, va + 73, &translated) == 1);
+    assert(translated == pa_b + 73);
+    assert(universe_vmm_space_translate(kernel_root, va, &translated) == 0);
+
+    assert(universe_vmm_space_map_page(
+        space_a, 0xFFFF800000000000ULL, pa_a, UNIVERSE_VMM_USER) == 0);
+    assert(universe_vmm_space_map_page(
+        space_a, 0, pa_a, UNIVERSE_VMM_USER) == 0);
+    assert(universe_vmm_space_map_page(
+        space_a, va, pa_b, UNIVERSE_VMM_USER) == 0);
+
+    assert(universe_vmm_space_activate(space_a) == 1);
+    assert(universe_vmm_translate(va, &translated) == 1);
+    assert(translated == pa_a);
+    assert(universe_vmm_space_activate(space_b) == 1);
+    assert(universe_vmm_translate(va, &translated) == 1);
+    assert(translated == pa_b);
+
+    assert(universe_vmm_space_destroy(space_b) == 0);
+    assert(universe_vmm_space_activate(kernel_root) == 1);
+    assert(universe_vmm_space_unmap_page(space_a, va, &translated) == 1);
+    assert(translated == pa_a);
+    assert(universe_vmm_space_destroy(space_a) == 1);
+    assert(universe_vmm_space_destroy(space_b) == 1);
+    assert(universe_vmm_space_activate(space_a) == 0);
+    assert(universe_page_free(pa_a) == 1);
+    assert(universe_page_free(pa_b) == 1);
+    assert(universe_memory_free_pages() == 63);
+}
+
 int main(void) {
     test_map_translate_protect_and_unmap();
     test_rejects_invalid_addresses_and_flags();
     test_page_table_allocation_rolls_back_on_exhaustion();
     test_protect_promotes_user_access_at_every_level();
     test_unmap_reclaims_empty_page_table_levels();
+    test_isolated_user_address_spaces();
     puts("UniverseOS virtual memory tests: PASS");
     return 0;
 }
