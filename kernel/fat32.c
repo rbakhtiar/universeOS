@@ -158,7 +158,7 @@ static int short_name_character(uint8_t c) {
     if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))
         return 1;
     switch (c) {
-        case '$': case '%': case ''': case '-': case '_':
+        case '$': case '%': case 0x27: case '-': case '_':
         case '@': case '~': case '`': case '!': case '(':
         case ')': case '{': case '}': case '^': case '#':
         case '&':
@@ -503,6 +503,9 @@ int64_t universe_fat32_read_file(const char *path, uint64_t offset,
     uint32_t current_cluster = 0;
     if (!cluster_at(entry.cluster, cluster_index, &current_cluster))
         return -1;
+    Fat32ClusterIterator file_iterator;
+    if (!iterator_init(&file_iterator, current_cluster))
+        return -1;
 
     uint64_t copied = 0;
     while (copied < remaining) {
@@ -530,11 +533,10 @@ int64_t universe_fat32_read_file(const char *path, uint64_t offset,
         cluster_offset += chunk;
 
         if (cluster_offset == cluster_bytes && copied < remaining) {
-            uint32_t next = 0;
-            const int status = next_cluster(current_cluster, &next);
+            const int status = iterator_next(&file_iterator);
             if (status != 1)
                 return copied ? (int64_t)copied : -1;
-            current_cluster = next;
+            current_cluster = file_iterator.current;
             cluster_offset = 0;
         }
     }
