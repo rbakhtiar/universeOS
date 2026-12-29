@@ -20,3 +20,7 @@ The allocator currently uses a fixed 64 GiB physical-address ceiling and static 
 ## Build and test
 
 Run the host-side allocator tests with `make test-memory`. The kernel build also compiles kernel/memory.c and initializes the allocator from Limine's usable memory-map entries during boot.
+
+## Early kernel heap
+
+UniverseOS now includes a single-core slab heap for small kernel allocations. It obtains zeroed 4 KiB pages from the physical frame allocator and maps them through the Limine HHDM. Size classes are 16, 32, 64, 128, 256, 512, 1024, and 2048 bytes. Requests larger than 2048 bytes are rejected. Blocks are 16-byte aligned, allocation state is tracked to reject invalid/double frees, and empty slabs are returned to the page allocator. The current implementation is not synchronized for SMP or concurrent interrupt use; introduce locks/IRQ-safe allocation rules before enabling those execution paths.

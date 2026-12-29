@@ -21,6 +21,7 @@ CPP_SRC  := kernel/kernel.cpp
 ASM_SRC  := kernel/arch.asm
 RUST_SRC := kernel/rust_core.rs
 MEMORY_SRC := kernel/memory.c
+HEAP_SRC := kernel/heap.c
 INTERRUPTS_SRC := kernel/interrupts.cpp
 SERIAL_SRC := kernel/src/serial.cpp
 
@@ -28,6 +29,7 @@ CPP_OBJ  := $(BUILD)/kernel.o
 ASM_OBJ  := $(BUILD)/arch.o
 RUST_OBJ := $(BUILD)/rust_core.o
 MEMORY_OBJ := $(BUILD)/memory.o
+HEAP_OBJ := $(BUILD)/heap.o
 INTERRUPTS_OBJ := $(BUILD)/interrupts.o
 SERIAL_OBJ := $(BUILD)/serial.o
 
@@ -82,7 +84,7 @@ LDFLAGS := \
 	-Wl,-z,max-page-size=0x1000 \
 	-Wl,-T,kernel/linker.ld
 
-.PHONY: all clean iso check test-memory
+.PHONY: all clean iso check test-memory test-heap
 
 all: $(ISO)
 
@@ -110,6 +112,9 @@ $(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/memory.h kernel/include/kernel/in
 $(MEMORY_OBJ): $(MEMORY_SRC) kernel/memory.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $(MEMORY_SRC) -o $(MEMORY_OBJ)
 
+$(HEAP_OBJ): $(HEAP_SRC) kernel/heap.h kernel/memory.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $(HEAP_SRC) -o $(HEAP_OBJ)
+
 $(INTERRUPTS_OBJ): $(INTERRUPTS_SRC) kernel/include/kernel/interrupts.hpp kernel/include/kernel/serial.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(INTERRUPTS_SRC) -o $(INTERRUPTS_OBJ)
 
@@ -126,12 +131,13 @@ $(RUST_OBJ): $(RUST_SRC) | $(BUILD)
 		$(RUST_SRC) \
 		-o $(RUST_OBJ)
 
-$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MEMORY_OBJ) $(INTERRUPTS_OBJ) $(SERIAL_OBJ)
+$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MEMORY_OBJ) $(HEAP_OBJ) $(INTERRUPTS_OBJ) $(SERIAL_OBJ)
 	$(CXX) $(LDFLAGS) \
 		$(CPP_OBJ) \
 		$(ASM_OBJ) \
 		$(RUST_OBJ) \
 		$(MEMORY_OBJ) \
+		$(HEAP_OBJ) \
 		$(INTERRUPTS_OBJ) \
 		$(SERIAL_OBJ) \
 		-lgcc \
@@ -141,6 +147,11 @@ test-memory: | $(BUILD)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel \
 		kernel/memory.c tests/memory_test.c -o $(BUILD)/memory-tests
 	$(BUILD)/memory-tests
+
+test-heap: | $(BUILD)
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel \
+		kernel/memory.c kernel/heap.c tests/heap_test.c -o $(BUILD)/heap-tests
+	$(BUILD)/heap-tests
 
 check: $(KERNEL)
 	@test -f boot/limine.conf || \

@@ -31,10 +31,13 @@ if [[ ! -x limine-binary/limine ||
     make -C limine-binary
 fi
 
-echo "[3/6] Running allocator tests..."
+echo "[3/7] Running memory-manager tests..."
 make test-memory
 
-echo "[4/6] Building bootable ISO..."
+echo "[4/7] Running kernel-heap tests..."
+make test-heap
+
+echo "[5/7] Building bootable ISO..."
 make clean
 make all
 
@@ -44,11 +47,11 @@ if [[ ! -s "$ISO" ]]; then
     exit 1
 fi
 
-echo "[5/6] Preparing release artifact..."
+echo "[6/7] Preparing release artifact..."
 mkdir -p dist
 cp "$ISO" dist/UniverseOS.iso
 
-echo "[6/6] Generating and verifying release metadata..."
+echo "[7/7] Generating and verifying release metadata..."
 ruby tools/release/manifest.rb dist/UniverseOS.iso
 ruby tools/release/verify.rb
 

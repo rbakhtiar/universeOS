@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <limine.h>
 #include "memory.h"
+#include "heap.h"
 #include "kernel/interrupts.hpp"
 #include "kernel/serial.hpp"
 
@@ -847,6 +848,9 @@ extern "C" void kernel_main() {
             cpu_pause();
         }
     }
+
+    universe_heap_init();
+    universe::serial::print("[UniverseOS] kernel heap online\\n");
 
     universe::serial::print("[UniverseOS] physical memory manager online; managed pages=");
     universe::serial::print_dec(universe_memory_total_pages());
