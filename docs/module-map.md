@@ -30,7 +30,7 @@ Exactly 100 module folders are tracked under `kernel/modules/`, in 10 subsystem 
 | 24 | Storage Devices | `storage.ata` | **PLANNED** | Legacy ATA PIO probing and block I/O. |
 | 25 | Storage Devices | `storage.ahci` | **PLANNED** | SATA host-controller discovery, command lists, and DMA. |
 | 26 | Storage Devices | `storage.nvme` | **PLANNED** | PCI NVMe queue setup, namespaces, and asynchronous I/O. |
-| 27 | Storage Devices | `storage.ramdisk` | **PLANNED** | Block-device adapter backed by reserved memory. |
+| 27 | Storage Devices | `storage.ramdisk` | **EXPERIMENTAL** | Tested memory-backed block driver; backing memory supplied by caller and not persistent. |
 | 28 | Storage Devices | `storage.page_cache` | **PLANNED** | Caching of file-backed pages and writeback policies. |
 | 29 | Storage Devices | `storage.flush` | **PLANNED** | Durability ordering and device flush semantics. |
 | 30 | Storage Devices | `storage.health` | **PLANNED** | Device error counters, timeouts, and health reporting. |
