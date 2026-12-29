@@ -88,7 +88,8 @@ int universe_ramdisk_register(const char *name, void *memory,
     const UniverseBlockDeviceOps operations = {
         .read = read_sectors,
         .write = read_only ? 0 : write_sectors,
-        .flush = 0
+        .flush = 0,
+        .flags = read_only ? UNIVERSE_BLOCK_FLAG_READ_ONLY : 0U
     };
     uint32_t id = 0;
     if (!universe_block_register(name, sector_size, sectors,
