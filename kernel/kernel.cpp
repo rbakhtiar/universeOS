@@ -6,6 +6,7 @@
 #include "heap.h"
 #include "vmm.h"
 #include "task.h"
+#include "process.h"
 #include "vfs.h"
 #include "drivers/ps2.h"
 #include "device.h"
@@ -1192,6 +1193,14 @@ extern "C" void kernel_main() {
     }
 
     universe::serial::print("[UniverseOS] virtual memory manager online\n");
+
+    if (!universe_process_init()) {
+        universe::serial::print("[UniverseOS] process manager initialization failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+    universe::serial::print("[UniverseOS] process manager online\n");
 
     universe_task_init();
     if (!universe_task_create(scheduler_task_a, nullptr) ||
