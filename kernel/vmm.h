@@ -20,6 +20,17 @@ int universe_vmm_unmap_page(uint64_t virtual_address,
 int universe_vmm_translate(uint64_t virtual_address,
                            uint64_t *physical_address_out);
 uint64_t universe_vmm_root_physical(void);
+
+/* Private user half (PML4[0..255]) with the kernel half shared from boot. */
+uint64_t universe_vmm_space_create(void);
+int universe_vmm_space_activate(uint64_t space_root);
+int universe_vmm_space_destroy(uint64_t space_root);
+int universe_vmm_space_map_page(uint64_t space_root, uint64_t virtual_address,
+                                uint64_t physical_address, uint64_t flags);
+int universe_vmm_space_unmap_page(uint64_t space_root, uint64_t virtual_address,
+                                  uint64_t *physical_address_out);
+int universe_vmm_space_translate(uint64_t space_root, uint64_t virtual_address,
+                                 uint64_t *physical_address_out);
 #ifdef UNIVERSE_VMM_TEST
 void universe_vmm_test_set_cr3(uint64_t physical);
 #endif
