@@ -60,6 +60,10 @@ CXXFLAGS := \
 	-fno-threadsafe-statics \
 	-fno-use-cxa-atexit \
 	-m64 \
+	-mno-mmx \
+	-mno-sse \
+	-mno-sse2 \
+	-mno-avx \
 	-mcmodel=kernel \
 	-mno-red-zone \
 	-I$(INCLUDE) \
@@ -78,6 +82,10 @@ CFLAGS := \
 	-fno-pic \
 	-fno-pie \
 	-m64 \
+	-mno-mmx \
+	-mno-sse \
+	-mno-sse2 \
+	-mno-avx \
 	-mcmodel=kernel \
 	-mno-red-zone \
 	-Ikernel

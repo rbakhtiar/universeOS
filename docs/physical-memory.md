@@ -52,3 +52,7 @@ The kernel includes a bounded 32-entry device registry with named devices, type/
 ## Built-in development shell
 
 The graphical terminal executes `help`, `uname`, `meminfo`, `uptime`, `devices`, `ls [path]`, `cat path`, `mkdir path`, `touch path`, `write path text`, `echo text`, and `clear`. File and directory commands use the bounded RAM filesystem. The QEMU boot test exercises help, directory listing, file write and file read before checking the shell-ready marker. This shell is built into the kernel; it is not a user-space process and must move behind a syscall boundary before user applications are introduced.
+
+## Early-kernel SIMD policy
+
+Kernel C and C++ objects are currently compiled with MMX/SSE/SSE2/AVX code generation disabled. This is intentional: the early kernel does not yet configure FPU/SIMD control state or save/restore extended register state across exceptions, timer interrupts, and cooperative task switches. Enabling compiler-generated SIMD before those mechanisms exist can cause #UD faults or corrupt interrupted/task state. Re-enable SIMD only alongside CPU feature checks, CR0/CR4/XCR0 setup, FPU ownership policy, and XSAVE/FXSAVE state management in the interrupt and task context paths.
