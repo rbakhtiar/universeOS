@@ -251,7 +251,7 @@ test-task: | $(BUILD)
 	$(BUILD)/task-tests
 
 test-block: | $(BUILD)
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DUNIVERSE_BLOCK_TEST -Ikernel \
 		kernel/block.c tests/block_test.c -o $(BUILD)/block-tests
 	$(BUILD)/block-tests
 
