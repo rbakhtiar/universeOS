@@ -24,3 +24,17 @@ Host-side tests use a simulated CR3 value and a test HHDM backing region. They
 cover mapping, offset translation, duplicate mappings, permission changes,
 unmapping, malformed inputs, and allocation-exhaustion rollback. The CR3 test
 hook is compiled only with UNIVERSE_VMM_TEST and is absent from kernel builds.
+
+
+## User address-space foundations
+
+The VMM creates registered private four-level page-table roots. A new root
+copies the kernel's upper 256 PML4 entries, while its lower 256 entries remain
+private and empty. User mappings reject the null page and kernel-half addresses.
+The API supports per-space mapping, translation, unmapping, activation, and
+teardown. Teardown releases page-table frames but leaves mapped data frames
+owned by the caller.
+
+This is address-space infrastructure only. Ring-3 entry, per-process stacks,
+system-call entry, executable loading, and scheduler integration are separate
+features and are not enabled by this API alone.
