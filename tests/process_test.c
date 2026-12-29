@@ -12,6 +12,24 @@
 static uint8_t backing[TEST_BACKING_BYTES]
     __attribute__((aligned(UNIVERSE_MEMORY_PAGE_SIZE)));
 
+#define TEST_PTE_ADDRESS_MASK 0x000FFFFFFFFFF000ULL
+
+static uint64_t read_leaf_entry_in_root(uint64_t root, uint64_t virtual_address) {
+    uint64_t *pml4 =
+        (uint64_t *)universe_phys_to_virt(root);
+    const uint16_t i4 = (virtual_address >> 39) & 0x1FF;
+    const uint16_t i3 = (virtual_address >> 30) & 0x1FF;
+    const uint16_t i2 = (virtual_address >> 21) & 0x1FF;
+    const uint16_t i1 = (virtual_address >> 12) & 0x1FF;
+    uint64_t *pdpt = (uint64_t *)universe_phys_to_virt(
+        pml4[i4] & TEST_PTE_ADDRESS_MASK);
+    uint64_t *pd = (uint64_t *)universe_phys_to_virt(
+        pdpt[i3] & TEST_PTE_ADDRESS_MASK);
+    uint64_t *pt = (uint64_t *)universe_phys_to_virt(
+        pd[i2] & TEST_PTE_ADDRESS_MASK);
+    return pt[i1];
+}
+
 static void setup(void) {
     universe_memory_init();
     universe_memory_add_region(0x1000, TEST_BACKING_BYTES);
