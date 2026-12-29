@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stdint.h>
+
 namespace universe::interrupts {
 
 /* Installs exception and remapped PIC IRQ gates. Leaves hardware IRQs masked. */
