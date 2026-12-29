@@ -189,7 +189,10 @@ static int map_page_in_root(uint64_t root, uint64_t virtual_address,
         (physical_address & (PAGE_SIZE - 1ULL)) != 0 ||
         (physical_address & ~PTE_ADDRESS_MASK) != 0 ||
         (flags & ~VMM_ALLOWED_FLAGS) != 0 ||
-        ((flags & PTE_NO_EXECUTE) && !nx_enabled)) return 0;
+        ((flags & PTE_NO_EXECUTE) && !nx_enabled) ||
+        ((flags & (PTE_USER | PTE_WRITABLE)) ==
+            (PTE_USER | PTE_WRITABLE) && !(flags & PTE_NO_EXECUTE)))
+        return 0;
     uint64_t *pml4 = table_from_physical(root);
     if (!pml4) return 0;
     const uint16_t pml4_index = (virtual_address >> 39) & 0x1FF;
@@ -249,7 +252,10 @@ static int protect_page_in_root(uint64_t root, uint64_t virtual_address,
     if (!vmm_ready || !canonical_address(virtual_address) ||
         (virtual_address & (PAGE_SIZE - 1ULL)) != 0 ||
         (flags & ~VMM_ALLOWED_FLAGS) != 0 ||
-        ((flags & PTE_NO_EXECUTE) && !nx_enabled)) return 0;
+        ((flags & PTE_NO_EXECUTE) && !nx_enabled) ||
+        ((flags & (PTE_USER | PTE_WRITABLE)) ==
+            (PTE_USER | PTE_WRITABLE) && !(flags & PTE_NO_EXECUTE)))
+        return 0;
     uint64_t *pml4 = table_from_physical(root);
     if (!pml4) return 0;
     const uint16_t i4 = (virtual_address >> 39) & 0x1FF;
