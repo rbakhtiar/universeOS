@@ -198,7 +198,7 @@ static int parse_table(uint32_t device_id, uint32_t sector_size,
         partition->last_lba = last_lba;
         partition->attributes = read_u64(entry + 48);
         for (uint32_t j = 0; j <= UNIVERSE_GPT_NAME_MAX; ++j)
-            partition->name[j] = '\\0';
+            partition->name[j] = '\0';
 
         for (uint32_t j = 0; j < UNIVERSE_GPT_NAME_MAX; ++j) {
             const uint16_t character =
