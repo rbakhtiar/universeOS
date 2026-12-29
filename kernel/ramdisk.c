@@ -55,7 +55,7 @@ static int write_sectors(void *context, uint64_t lba, uint32_t count,
 int universe_ramdisk_register(const char *name, void *memory,
                               uint64_t byte_size, uint32_t sector_size,
                               int read_only, uint32_t *device_id_out) {
-    if (!memory || byte_size == 0 || sector_size < 512U ||
+    if (!memory || !device_id_out || byte_size == 0 || sector_size < 512U ||
         sector_size > 4096U ||
         (sector_size & (sector_size - 1U)) != 0 ||
         byte_size % sector_size != 0 ||
@@ -104,8 +104,7 @@ int universe_ramdisk_register(const char *name, void *memory,
     }
 
     slot->device_id = id;
-    if (device_id_out)
-        *device_id_out = id;
+    *device_id_out = id;
     return 1;
 }
 
