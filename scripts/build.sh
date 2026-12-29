@@ -16,10 +16,10 @@ for tool in "${REQUIRED[@]}"; do
     }
 done
 
-echo "[1/14] Installing the freestanding Rust target..."
+echo "[1/15] Installing the freestanding Rust target..."
 rustup target add x86_64-unknown-none
 
-echo "[2/14] Preparing Limine..."
+echo "[2/15] Preparing Limine..."
 if [[ ! -x limine-binary/limine ||
       ! -f limine-binary/limine-bios.sys ||
       ! -f limine-binary/limine-bios-cd.bin ||
@@ -31,22 +31,22 @@ if [[ ! -x limine-binary/limine ||
     make -C limine-binary
 fi
 
-echo "[3/14] Running memory-manager tests..."
+echo "[3/15] Running memory-manager tests..."
 make test-memory
 
-echo "[4/14] Running virtual-memory manager tests..."
+echo "[4/15] Running virtual-memory manager tests..."
 make test-vmm
 
-echo "[5/14] Running kernel-heap tests..."
+echo "[5/15] Running kernel-heap tests..."
 make test-heap
 
-echo "[6/14] Running virtual-filesystem tests..."
+echo "[6/15] Running virtual-filesystem tests..."
 make test-vfs
 
-echo "[7/14] Running device-registry tests..."
+echo "[7/15] Running device-registry tests..."
 make test-device
 
-echo "[8/14] Running PCI enumeration tests..."
+echo "[8/15] Running PCI enumeration tests..."
 make test-pci
 
 echo "[9/15] Running interrupt-controller tests..."
