@@ -12,6 +12,7 @@
 #include "device.h"
 #include "pci.h"
 #include "block.h"
+#include "fat32.h"
 #include "modules/module.h"
 #include "modules/core/module_registry/runtime.h"
 #include "kernel/interrupts.hpp"
