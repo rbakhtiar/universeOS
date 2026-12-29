@@ -877,7 +877,7 @@ extern "C" void kernel_main() {
     universe::serial::print("[UniverseOS] kernel heap online\n");
 
     if (!universe_vmm_init()) {
-        universe::serial::print("[UniverseOS] virtual memory manager init failed\\n");
+        universe::serial::print("[UniverseOS] virtual memory manager init failed\n");
         for (;;) {
             cpu_pause();
         }
@@ -887,7 +887,7 @@ extern "C" void kernel_main() {
     uint64_t existing_mapping = 0;
 
     if (universe_vmm_translate(VMM_PROBE_VIRTUAL, &existing_mapping)) {
-        universe::serial::print("[UniverseOS] VMM probe address already mapped\\n");
+        universe::serial::print("[UniverseOS] VMM probe address already mapped\n");
         for (;;) {
             cpu_pause();
         }
@@ -898,7 +898,7 @@ extern "C" void kernel_main() {
         !universe_vmm_map_page(VMM_PROBE_VIRTUAL,
                                vmm_probe_physical,
                                UNIVERSE_VMM_WRITE)) {
-        universe::serial::print("[UniverseOS] VMM page-map self-test failed\\n");
+        universe::serial::print("[UniverseOS] VMM page-map self-test failed\n");
         for (;;) {
             cpu_pause();
         }
@@ -924,13 +924,13 @@ extern "C" void kernel_main() {
 
     if (!vmm_valid || !unmapped ||
         !universe_page_free(vmm_probe_physical)) {
-        universe::serial::print("[UniverseOS] VMM page-map self-test failed\\n");
+        universe::serial::print("[UniverseOS] VMM page-map self-test failed\n");
         for (;;) {
             cpu_pause();
         }
     }
 
-    universe::serial::print("[UniverseOS] virtual memory manager online\\n");
+    universe::serial::print("[UniverseOS] virtual memory manager online\n");
 
     universe::serial::print("[UniverseOS] physical memory manager online; managed pages=");
     universe::serial::print_dec(universe_memory_total_pages());
