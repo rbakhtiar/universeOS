@@ -791,7 +791,7 @@ namespace Desktop {
                 universe_module_runtime_count(UNIVERSE_MODULE_RUNTIME_FAILED);
 
             char message[64] = "RUNTIME READY ";
-            size_t position = 13;
+            size_t position = 14;
             append_number(message + position, sizeof(message) - position, ready);
             while (message[position]) ++position;
 
