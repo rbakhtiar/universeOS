@@ -111,6 +111,31 @@ int main(void) {
     assert(!universe_block_flush(id));
     disk.fail_io = 0;
 
+    /* ID allocation must skip live IDs even when the counter wraps. */
+    uint32_t collision_id = 0;
+    uint32_t wrap_id = 0;
+    uint32_t post_wrap_id = 0;
+    universe_block_test_set_next_id(id);
+    assert(universe_block_register("disk1", TEST_SECTOR_SIZE, TEST_SECTORS,
+                                   &operations, &disk, &collision_id));
+    assert(collision_id != id);
+
+    universe_block_test_set_next_id(UINT32_MAX);
+    assert(universe_block_register("disk2", TEST_SECTOR_SIZE, TEST_SECTORS,
+                                   &operations, &disk, &wrap_id));
+    assert(wrap_id == UINT32_MAX);
+
+    universe_block_test_set_next_id(id);
+    assert(universe_block_register("disk3", TEST_SECTOR_SIZE, TEST_SECTORS,
+                                   &operations, &disk, &post_wrap_id));
+    assert(post_wrap_id != id && post_wrap_id != collision_id &&
+           post_wrap_id != wrap_id);
+
+    assert(universe_block_unregister(collision_id));
+    assert(universe_block_unregister(wrap_id));
+    assert(universe_block_unregister(post_wrap_id));
+    assert(universe_block_count() == 1);
+
     assert(universe_block_unregister(id));
     assert(!universe_block_unregister(id));
     assert(universe_block_count() == 0);
