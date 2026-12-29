@@ -826,7 +826,11 @@ namespace Desktop {
         if (text_equals(input, "ls") || text_starts_with(input, "ls ")) {
             const char* path = text_equals(input, "ls") ? "/" : input + 3;
             char listing[sizeof(status)] = {};
-            if (universe_vfs_list(path, listing, sizeof(listing)) < 0)
+            int64_t listed = universe_vfs_list(path, listing, sizeof(listing));
+            if (listed < 0)
+                listed = universe_fat32_list_directory(
+                    path, listing, sizeof(listing));
+            if (listed < 0)
                 set_status("LS: PATH INVALID OR LIST TOO LONG");
             else if (listing[0] == '\0')
                 set_status("DIRECTORY EMPTY");
@@ -836,8 +840,11 @@ namespace Desktop {
         }
         if (text_starts_with(input, "cat ")) {
             char contents[sizeof(status)] = {};
-            const int64_t count = universe_vfs_read(
+            int64_t count = universe_vfs_read(
                 input + 4, 0, contents, sizeof(contents) - 1);
+            if (count < 0)
+                count = universe_fat32_read_file(
+                    input + 4, 0, contents, sizeof(contents) - 1);
             if (count < 0) {
                 set_status("CAT: FILE NOT FOUND");
                 return;
