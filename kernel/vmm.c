@@ -162,9 +162,13 @@ int universe_vmm_protect_page(uint64_t virtual_address, uint64_t flags) {
     uint64_t *pt = table_from_entry(e2);
     if (!pt) return 0;
 
+    const uint64_t old_entry = pt[i1];
+    if (!(old_entry & PTE_PRESENT)) return 0;
+
     /*
      * User access requires the U/S bit at every page-table level. Promote
-     * ancestors when a supervisor mapping is changed to a user mapping.
+     * ancestors only after confirming the target leaf exists; a failed
+     * protection request must not change surrounding page-table permissions.
      * Leaf permissions still isolate supervisor-only mappings in the tree.
      */
     if (flags & PTE_USER) {
@@ -172,9 +176,6 @@ int universe_vmm_protect_page(uint64_t virtual_address, uint64_t flags) {
         pdpt[i3] = e3 | PTE_USER;
         pd[i2] = e2 | PTE_USER;
     }
-    if (!pt) return 0;
-    const uint64_t old_entry = pt[i1];
-    if (!(old_entry & PTE_PRESENT)) return 0;
     pt[i1] = (old_entry & PTE_ADDRESS_MASK) | PTE_PRESENT | flags;
     invalidate_page(virtual_address);
     return 1;
