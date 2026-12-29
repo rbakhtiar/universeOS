@@ -466,6 +466,105 @@ int universe_fat32_stat(const char *path, uint64_t *size_out,
     return 1;
 }
 
+
+static void append_listing_character(char *buffer, uint64_t capacity,
+                                     uint64_t *position, char value) {
+    if (!buffer || !position || capacity == 0 ||
+        *position >= capacity - 1U)
+        return;
+    buffer[(*position)++] = value;
+    buffer[*position] = '\0';
+}
+
+static int append_entry_name(const uint8_t *entry, char *buffer,
+                             uint64_t capacity, uint64_t *position) {
+    if (!entry || !buffer || !position || capacity == 0)
+        return 0;
+    uint32_t base_length = 8U;
+    while (base_length > 0 && entry[base_length - 1U] == ' ')
+        --base_length;
+    uint32_t extension_length = 3U;
+    while (extension_length > 0 &&
+           entry[8U + extension_length - 1U] == ' ')
+        --extension_length;
+    if (base_length == 0)
+        return 0;
+
+    for (uint32_t i = 0; i < base_length; ++i) {
+        const uint8_t ch = entry[i];
+        append_listing_character(buffer, capacity, position,
+            (ch >= 0x20U && ch <= 0x7EU) ? (char)ch : '?');
+    }
+    if (extension_length != 0) {
+        append_listing_character(buffer, capacity, position, '.');
+        for (uint32_t i = 0; i < extension_length; ++i) {
+            const uint8_t ch = entry[8U + i];
+            append_listing_character(buffer, capacity, position,
+                (ch >= 0x20U && ch <= 0x7EU) ? (char)ch : '?');
+        }
+    }
+    if (entry[11] & FAT32_ATTR_DIRECTORY)
+        append_listing_character(buffer, capacity, position, '/');
+    return 1;
+}
+
+int64_t universe_fat32_list_directory(const char *path, char *buffer,
+                                      uint64_t capacity) {
+    if (!buffer || capacity == 0)
+        return -1;
+    buffer[0] = '\0';
+
+    Fat32DirEntry directory;
+    if (!resolve_path(path, &directory) ||
+        !(directory.attributes & FAT32_ATTR_DIRECTORY) ||
+        !valid_cluster(directory.cluster))
+        return -1;
+
+    Fat32ClusterIterator iterator;
+    if (!iterator_init(&iterator, directory.cluster))
+        return -1;
+
+    uint64_t position = 0;
+    for (uint64_t visited = 0; visited < volume.cluster_count; ++visited) {
+        const uint64_t cluster_lba = volume.first_data_sector +
+            (uint64_t)(iterator.current - 2U) *
+                volume.sectors_per_cluster;
+        for (uint32_t sector = 0; sector < volume.sectors_per_cluster; ++sector) {
+            if (!read_volume_sector(cluster_lba + sector, sector_buffer))
+                return -1;
+            for (uint32_t offset = 0; offset < volume.sector_size;
+                 offset += 32U) {
+                const uint8_t *entry = sector_buffer + offset;
+                if (entry[0] == 0) {
+                    buffer[position] = '\0';
+                    return (int64_t)position;
+                }
+                if (entry[0] == 0xE5 || entry[0] == 0x05 ||
+                    entry[0] == '.' ||
+                    entry[11] == FAT32_ATTR_LONG_NAME ||
+                    (entry[11] & FAT32_ATTR_VOLUME_ID))
+                    continue;
+                if (position != 0)
+                    append_listing_character(buffer, capacity, &position, '\n');
+                const uint64_t before = position;
+                if (!append_entry_name(entry, buffer, capacity, &position) ||
+                    position == before || position >= capacity - 1U) {
+                    buffer[position] = '\0';
+                    return -1;
+                }
+            }
+        }
+        const int status = iterator_next(&iterator);
+        if (status == 0) {
+            buffer[position] = '\0';
+            return (int64_t)position;
+        }
+        if (status < 0)
+            return -1;
+    }
+    return -1;
+}
+
 static int cluster_at(uint32_t start_cluster, uint64_t index,
                       uint32_t *cluster_out) {
     Fat32ClusterIterator iterator;
