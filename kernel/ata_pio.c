@@ -478,10 +478,8 @@ void universe_ata_pio_test_reset(void) {
             test_registers[channel][reg] = 0;
 
     test_status = 0;
-    test_selected_channel = 0;
     test_selected_drive = 0;
     test_mode = 0;
-    test_words_left = 0;
     test_word_index = 0;
     test_sector_index = 0;
     test_transfer_sectors = 0;
