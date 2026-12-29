@@ -31,6 +31,11 @@ static void test_shutdown(void *context) {
     ++((TestModule *)context)->shutdown_calls;
 }
 
+static int test_self_test_fail(void *context) {
+    ++((TestModule *)context)->self_test_calls;
+    return 0;
+}
+
 static const char *const physical_dependencies[] = {"core.boot"};
 static const char *const virtual_dependencies[] = {"memory.physical"};
 
@@ -102,13 +107,14 @@ static void test_failed_initialization_and_self_test(void) {
 
     TestModule self_test_failure = {1, 0, 0, 0, 2};
     const UniverseModuleOps bad_test_ops = {
-        test_init, 0, test_shutdown, &self_test_failure, 0, 0
+        test_init, test_self_test_fail, test_shutdown, &self_test_failure, 0, 0
     };
     assert(universe_module_runtime_init());
     assert(universe_module_runtime_register("core.cpu", &bad_test_ops));
     assert(!universe_module_runtime_start("core.cpu"));
     assert(universe_module_runtime_get_info("core.cpu", &info));
     assert(info.last_error == UNIVERSE_MODULE_RUNTIME_ERROR_SELF_TEST);
+    assert(self_test_failure.self_test_calls == 1);
     assert(self_test_failure.shutdown_calls == 1);
 }
 
