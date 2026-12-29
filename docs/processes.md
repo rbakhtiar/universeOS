@@ -23,3 +23,21 @@ supports explicit unmap/free, and releases remaining tracked frames when a
 zombie is reaped. Children of an exiting process are reparented to the kernel
 so they remain waitable. Direct VMM mappings made outside the process API stay
 caller-owned and are not silently freed by the process manager.
+
+
+## Static ELF64 image loading
+
+The process manager can load little-endian x86-64 ELF64 `ET_EXEC` images with
+bounded `PT_LOAD` segments. It validates header/table bounds, segment
+file/memory sizes, user-address limits, page alignment, non-overlapping page
+ranges, and the executable entry point. It rejects dynamic interpreters,
+dynamic linking, TLS, and writable-plus-executable segments.
+
+Loaded pages receive user permissions; writable data and the four-page user
+stack are marked no-execute, while executable segments are read-only. BSS is
+zero-filled by the page allocator. The entry point and initial user stack
+pointer are recorded in process metadata.
+
+This prepares an image but does not enter ring 3. The GDT/TSS privilege
+transition, process register context, syscall ABI, and user-mode scheduler
+remain separate work.
