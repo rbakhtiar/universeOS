@@ -24,6 +24,76 @@ static void setup(void) {
     assert(universe_process_init());
 }
 
+
+typedef struct __attribute__((packed)) TestElf64Header {
+    uint8_t ident[16];
+    uint16_t type, machine;
+    uint32_t version;
+    uint64_t entry, phoff, shoff;
+    uint32_t flags;
+    uint16_t ehsize, phentsize, phnum, shentsize, shnum, shstrndx;
+} TestElf64Header;
+
+typedef struct __attribute__((packed)) TestElf64ProgramHeader {
+    uint32_t type, flags;
+    uint64_t offset, vaddr, paddr, filesz, memsz, align;
+} TestElf64ProgramHeader;
+
+static uint8_t elf_fixture[0x3000] __attribute__((aligned(16)));
+
+static size_t build_test_elf64(void) {
+    for (size_t i = 0; i < sizeof(elf_fixture); ++i)
+        elf_fixture[i] = 0;
+
+    TestElf64Header *header = (TestElf64Header *)elf_fixture;
+    header->ident[0] = 0x7F;
+    header->ident[1] = 'E';
+    header->ident[2] = 'L';
+    header->ident[3] = 'F';
+    header->ident[4] = 2;
+    header->ident[5] = 1;
+    header->ident[6] = 1;
+    header->type = 2;
+    header->machine = 62;
+    header->version = 1;
+    header->entry = 0x400123;
+    header->phoff = sizeof(TestElf64Header);
+    header->ehsize = sizeof(TestElf64Header);
+    header->phentsize = sizeof(TestElf64ProgramHeader);
+    header->phnum = 2;
+
+    TestElf64ProgramHeader *program =
+        (TestElf64ProgramHeader *)(elf_fixture + header->phoff);
+    program[0].type = 1;
+    program[0].flags = 5; /* PF_R | PF_X */
+    program[0].offset = 0x1123;
+    program[0].vaddr = 0x400123;
+    program[0].paddr = 0x400123;
+    program[0].filesz = 4;
+    program[0].memsz = 0x700;
+    program[0].align = 0x1000;
+
+    program[1].type = 1;
+    program[1].flags = 6; /* PF_R | PF_W */
+    program[1].offset = 0x2100;
+    program[1].vaddr = 0x600100;
+    program[1].paddr = 0x600100;
+    program[1].filesz = 5;
+    program[1].memsz = 0x1F00;
+    program[1].align = 0x1000;
+
+    elf_fixture[0x1123] = 0xB8;
+    elf_fixture[0x1124] = 0x2A;
+    elf_fixture[0x1125] = 0x00;
+    elf_fixture[0x1126] = 0x00;
+    elf_fixture[0x2100] = 1;
+    elf_fixture[0x2101] = 2;
+    elf_fixture[0x2102] = 3;
+    elf_fixture[0x2103] = 4;
+    elf_fixture[0x2104] = 5;
+    return 0x2105;
+}
+
 static void test_process_lifecycle(void) {
     setup();
     assert(universe_process_count() == 0);
@@ -35,6 +105,68 @@ static void test_process_lifecycle(void) {
     const uint32_t shell_pid = universe_process_create(0, "shell");
     const uint32_t orphan_pid = universe_process_create(worker_pid, "orphan-child");
     assert(worker_pid && shell_pid && orphan_pid && init_pid != worker_pid);
+
+    const size_t elf_size = build_test_elf64();
+    assert(universe_process_load_elf64(shell_pid, elf_fixture, elf_size));
+    assert(!universe_process_load_elf64(shell_pid, elf_fixture, elf_size));
+    UniverseProcessInfo shell_info = {};
+    assert(universe_process_get_info(shell_pid, &shell_info));
+    assert(shell_info.image_loaded == 1);
+    assert(shell_info.entry_point == 0x400123);
+    assert(shell_info.user_stack_pointer == (1ULL << 47) - 16ULL);
+    assert(shell_info.mapped_page_count == 7);
+
+    const uint64_t shell_root =
+        universe_process_get_address_space(shell_pid);
+    uint64_t physical = 0;
+    assert(universe_vmm_space_translate(shell_root, 0x400123, &physical));
+    const uint8_t *code =
+        (const uint8_t *)universe_phys_to_virt(physical);
+    assert(code && code[0] == 0xB8 && code[1] == 0x2A);
+    assert((read_leaf_entry_in_root(shell_root, 0x400000) &
+            (1ULL << 63)) == 0);
+    assert((read_leaf_entry_in_root(shell_root, 0x400000) &
+            UNIVERSE_VMM_WRITE) == 0);
+
+    assert(universe_vmm_space_translate(shell_root, 0x600100, &physical));
+    const uint8_t *data =
+        (const uint8_t *)universe_phys_to_virt(physical);
+    assert(data && data[0] == 1 && data[4] == 5);
+    assert(universe_vmm_space_translate(shell_root, 0x600105, &physical));
+    assert(*(const uint8_t *)universe_phys_to_virt(physical) == 0);
+    assert(universe_vmm_space_translate(shell_root, 0x601000, &physical));
+    assert(*(const uint8_t *)universe_phys_to_virt(physical) == 0);
+    assert((read_leaf_entry_in_root(shell_root, 0x600000) &
+            (1ULL << 63)) != 0);
+    assert((read_leaf_entry_in_root(shell_root, 0x600000) &
+            UNIVERSE_VMM_WRITE) != 0);
+
+    const uint64_t stack_base = (1ULL << 47) -
+        (4ULL * UNIVERSE_MEMORY_PAGE_SIZE);
+    assert(universe_vmm_space_translate(
+        shell_root, shell_info.user_stack_pointer - 1, &physical));
+    assert((read_leaf_entry_in_root(shell_root, stack_base) &
+            (1ULL << 63)) != 0);
+    assert((read_leaf_entry_in_root(shell_root, stack_base) &
+            UNIVERSE_VMM_WRITE) != 0);
+
+    const uint32_t bad_elf_pid =
+        universe_process_create(0, "bad-elf");
+    assert(bad_elf_pid != 0);
+    TestElf64ProgramHeader *bad_program =
+        (TestElf64ProgramHeader *)(elf_fixture +
+            ((TestElf64Header *)elf_fixture)->phoff);
+    bad_program[0].flags |= 2U; /* Reject writable+executable segment. */
+    assert(!universe_process_load_elf64(
+        bad_elf_pid, elf_fixture, elf_size));
+    UniverseProcessInfo bad_info = {};
+    assert(universe_process_get_info(bad_elf_pid, &bad_info));
+    assert(!bad_info.image_loaded && bad_info.mapped_page_count == 0);
+    assert(universe_process_exit(bad_elf_pid, -1));
+    int64_t bad_exit = 0;
+    assert(universe_process_wait(0, bad_elf_pid, &bad_exit) == 1);
+    assert(bad_exit == -1);
+    (void)build_test_elf64();
 
     assert(universe_process_create(9999, "orphan") == 0);
     assert(universe_process_create(init_pid, "") == 0);
