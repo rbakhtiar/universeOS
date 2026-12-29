@@ -97,6 +97,7 @@ static void format_volume(void) {
     make_entry(root + 32, "README  TXT", 0x20, 3, 700);
     make_entry(root + 64, "DOCS       ", 0x10, 5, 0);
     make_entry(root + 96, "LOOP    BIN", 0x20, 7, 1025);
+    make_entry(root + 128, "EMPTY   TXT", 0x20, 0, 0);
 
     uint8_t *docs = volume_sector(FIRST_DATA + 3U);
     make_entry(docs, "NOTES   TXT", 0x20, 6, 6);
@@ -158,6 +159,10 @@ int main(void) {
     assert(universe_fat32_stat("/DOCS", &size, &attributes));
     assert((attributes & 0x10U) != 0);
     assert(!universe_fat32_stat("/MISSING.TXT", &size, 0));
+    assert(universe_fat32_stat("/EMPTY.TXT", &size, &attributes));
+    assert(size == 0);
+    assert(universe_fat32_read_file(
+        "/EMPTY.TXT", 0, output, sizeof(output)) == 0);
     assert(!universe_fat32_stat("/BAD/NAME.TOO.LONG", &size, 0));
 
     uint8_t output[32] = {0};
