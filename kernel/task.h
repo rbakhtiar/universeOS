@@ -18,3 +18,9 @@ uint32_t universe_task_current_id(void);
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef UNIVERSE_TASK_TEST
+/* Test-only controls; omitted from production kernel builds. */
+int universe_task_test_mark_finished(uint32_t task_id);
+uint32_t universe_task_test_reap_finished(void);
+#endif
