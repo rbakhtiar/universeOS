@@ -84,8 +84,10 @@ static void test_directory_listing(void) {
     assert(universe_vfs_list("/etc", listing, 1) == -1);
 
     char root_listing[64] = {};
-    assert(universe_vfs_list("/", root_listing, sizeof(root_listing)) == 1);
+    assert(universe_vfs_list("/", root_listing, sizeof(root_listing)) == 3);
     assert(root_listing[0] == 'e');
+    assert(root_listing[1] == 't');
+    assert(root_listing[2] == 'c');
 }
 
 int main(void) {
