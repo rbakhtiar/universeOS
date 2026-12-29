@@ -10,16 +10,23 @@
 #define PTE_CACHE_DISABLE (1ULL << 4)
 #define PTE_LARGE (1ULL << 7)
 #define PTE_GLOBAL (1ULL << 8)
+#define PTE_NO_EXECUTE (1ULL << 63)
 #define PTE_ADDRESS_MASK 0x000FFFFFFFFFF000ULL
 #define PTE_1G_ADDRESS_MASK 0x000FFFFFC0000000ULL
 #define PTE_2M_ADDRESS_MASK 0x000FFFFFFFE00000ULL
 #define VMM_ALLOWED_FLAGS (PTE_WRITABLE | PTE_USER | PTE_WRITE_THROUGH | \
-                           PTE_CACHE_DISABLE | PTE_GLOBAL)
+                           PTE_CACHE_DISABLE | PTE_GLOBAL | PTE_NO_EXECUTE)
 static uint64_t root_physical = 0;
 static int vmm_ready = 0;
+static int nx_enabled = 0;
 #ifdef UNIVERSE_VMM_TEST
 static uint64_t test_cr3 = 0;
+static int test_nx_supported = 1;
 void universe_vmm_test_set_cr3(uint64_t physical) { test_cr3 = physical; }
+void universe_vmm_test_set_nx_supported(int supported) {
+    test_nx_supported = supported != 0;
+}
+static int enable_no_execute(void) { return test_nx_supported; }
 static uint64_t read_cr3(void) { return test_cr3; }
 static void write_cr3(uint64_t physical) { test_cr3 = physical; }
 static void invalidate_page(uint64_t virtual_address) { (void)virtual_address; }
@@ -34,6 +41,37 @@ static void invalidate_page(uint64_t virtual_address) {
 }
 static void write_cr3(uint64_t physical) {
     __asm__ volatile("mov %0, %%cr3" : : "r"(physical) : "memory");
+}
+
+static int enable_no_execute(void) {
+    uint32_t eax = 0x80000000U, ebx = 0, ecx = 0, edx = 0;
+    __asm__ volatile("cpuid"
+                     : "+a"(eax), "=b"(ebx), "+c"(ecx), "=d"(edx));
+    if (eax < 0x80000001U)
+        return 0;
+
+    eax = 0x80000001U;
+    ecx = 0;
+    __asm__ volatile("cpuid"
+                     : "+a"(eax), "=b"(ebx), "+c"(ecx), "=d"(edx));
+    if (!(edx & (1U << 20)))
+        return 0;
+
+    uint32_t low = 0, high = 0;
+    __asm__ volatile("rdmsr"
+                     : "=a"(low), "=d"(high)
+                     : "c"(0xC0000080U));
+    uint64_t efer = ((uint64_t)high << 32) | low;
+    efer |= (1ULL << 11);
+    __asm__ volatile("wrmsr"
+                     :
+                     : "c"(0xC0000080U), "a"((uint32_t)efer),
+                       "d"((uint32_t)(efer >> 32))
+                     : "memory");
+    __asm__ volatile("rdmsr"
+                     : "=a"(low), "=d"(high)
+                     : "c"(0xC0000080U));
+    return (low & (1U << 11)) != 0;
 }
 #endif
 
@@ -130,6 +168,7 @@ int universe_vmm_init(void) {
         vmm_ready = 0;
         return 0;
     }
+    nx_enabled = enable_no_execute();
     address_space_count = 0;
     for (uint32_t i = 0; i < VMM_MAX_ADDRESS_SPACES; ++i)
         address_spaces[i] = 0;
@@ -139,13 +178,18 @@ int universe_vmm_init(void) {
 uint64_t universe_vmm_root_physical(void) {
     return vmm_ready ? root_physical : 0;
 }
+
+int universe_vmm_no_execute_enabled(void) {
+    return vmm_ready && nx_enabled;
+}
 static int map_page_in_root(uint64_t root, uint64_t virtual_address,
                             uint64_t physical_address, uint64_t flags) {
     if (!vmm_ready || !canonical_address(virtual_address) ||
         (virtual_address & (PAGE_SIZE - 1ULL)) != 0 ||
         (physical_address & (PAGE_SIZE - 1ULL)) != 0 ||
         (physical_address & ~PTE_ADDRESS_MASK) != 0 ||
-        (flags & ~VMM_ALLOWED_FLAGS) != 0) return 0;
+        (flags & ~VMM_ALLOWED_FLAGS) != 0 ||
+        ((flags & PTE_NO_EXECUTE) && !nx_enabled)) return 0;
     uint64_t *pml4 = table_from_physical(root);
     if (!pml4) return 0;
     const uint16_t pml4_index = (virtual_address >> 39) & 0x1FF;
@@ -194,7 +238,8 @@ int universe_vmm_space_map_page(uint64_t space_root, uint64_t virtual_address,
                                 uint64_t physical_address, uint64_t flags) {
     if (!address_space_registered(space_root) ||
         !user_virtual_address(virtual_address) ||
-        !(flags & PTE_USER) || (flags & PTE_GLOBAL))
+        !(flags & PTE_USER) || (flags & PTE_GLOBAL) ||
+        ((flags & PTE_WRITABLE) && !(flags & PTE_NO_EXECUTE)))
         return 0;
     return map_page_in_root(space_root, virtual_address, physical_address, flags);
 }
@@ -203,7 +248,8 @@ static int protect_page_in_root(uint64_t root, uint64_t virtual_address,
                                 uint64_t flags) {
     if (!vmm_ready || !canonical_address(virtual_address) ||
         (virtual_address & (PAGE_SIZE - 1ULL)) != 0 ||
-        (flags & ~VMM_ALLOWED_FLAGS) != 0) return 0;
+        (flags & ~VMM_ALLOWED_FLAGS) != 0 ||
+        ((flags & PTE_NO_EXECUTE) && !nx_enabled)) return 0;
     uint64_t *pml4 = table_from_physical(root);
     if (!pml4) return 0;
     const uint16_t i4 = (virtual_address >> 39) & 0x1FF;
@@ -251,7 +297,8 @@ int universe_vmm_protect_page(uint64_t virtual_address, uint64_t flags) {
 int universe_vmm_space_protect_page(uint64_t space_root,
                                     uint64_t virtual_address, uint64_t flags) {
     if (!address_space_registered(space_root) ||
-        !user_virtual_address(virtual_address) || (flags & PTE_GLOBAL))
+        !user_virtual_address(virtual_address) || (flags & PTE_GLOBAL) ||
+        ((flags & PTE_WRITABLE) && !(flags & PTE_NO_EXECUTE)))
         return 0;
     return protect_page_in_root(space_root, virtual_address, flags);
 }
