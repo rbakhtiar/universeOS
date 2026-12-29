@@ -59,3 +59,6 @@ Kernel C and C++ objects are currently compiled with MMX/SSE/SSE2/AVX code gener
 
 
 The RAM filesystem now also supports truncation and sparse files. Unallocated holes read as zeroes; shrinking a file releases pages beyond the new end and zeroes the retained page tail so old data cannot reappear after a later extension. Writes report a successfully written prefix if a later page allocation fails. The built-in shell's `write` command truncates an existing file before replacing its contents.
+
+
+The built-in shell's `modules` command reads the compile-time module catalogue and reports its total plus active, experimental, and planned descriptor counts. It does not dynamically load modules; descriptors are architecture documentation and status metadata.

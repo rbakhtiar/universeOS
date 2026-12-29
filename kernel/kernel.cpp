@@ -697,7 +697,7 @@ namespace Desktop {
             return;
         }
         if (text_equals(input, "help")) {
-            set_status("HELP: help uname meminfo uptime devices ls cat write mkdir touch echo clear");
+            set_status("HELP: help uname meminfo uptime devices modules ls cat write mkdir touch echo clear");
             return;
         }
         if (text_equals(input, "uname")) {
@@ -732,6 +732,54 @@ namespace Desktop {
         }
         if (text_equals(input, "devices")) {
             set_status("DEVICES: serial0 framebuffer0 pit0 ps2-controller");
+            return;
+        }
+        if (text_equals(input, "modules")) {
+            size_t count = 0;
+            const UniverseModuleDescriptor *const *catalog =
+                universe_module_catalog(&count);
+
+            if (!catalog || count != UNIVERSE_MODULE_EXPECTED_COUNT) {
+                set_status("MODULE CATALOG INVALID");
+                return;
+            }
+
+            size_t active = 0;
+            size_t experimental = 0;
+            size_t planned = 0;
+
+            for (size_t i = 0; i < count; ++i) {
+                if (!catalog[i])
+                    continue;
+
+                if (catalog[i]->state == UNIVERSE_MODULE_ACTIVE)
+                    ++active;
+                else if (catalog[i]->state == UNIVERSE_MODULE_EXPERIMENTAL)
+                    ++experimental;
+                else if (catalog[i]->state == UNIVERSE_MODULE_PLANNED)
+                    ++planned;
+            }
+
+            char message[64] = "MODULES: ";
+            size_t position = 9;
+            append_number(message + position, sizeof(message) - position, count);
+            while (message[position])
+                ++position;
+
+            const char* labels[] = {" A:", " E:", " P:"};
+            const size_t values[] = {active, experimental, planned};
+
+            for (size_t i = 0; i < 3; ++i) {
+                for (size_t j = 0; labels[i][j]; ++j)
+                    message[position++] = labels[i][j];
+                message[position] = '\0';
+                append_number(message + position, sizeof(message) - position,
+                              values[i]);
+                while (message[position])
+                    ++position;
+            }
+
+            set_status(message);
             return;
         }
         if (text_equals(input, "clear")) {
@@ -827,14 +875,14 @@ namespace Desktop {
 
     static bool shell_self_test() {
         const char* commands[] = {
-            "help", "ls /etc", "write /etc/shell.txt ready",
+            "help", "modules", "ls /etc", "write /etc/shell.txt ready",
             "cat /etc/shell.txt"
         };
         const char* expected[] = {
-            "HELP:", "boot.txt", "FILE WRITTEN", "ready"
+            "HELP:", "MODULES: 100", "boot.txt", "FILE WRITTEN", "ready"
         };
 
-        for (size_t command_index = 0; command_index < 4; ++command_index) {
+        for (size_t command_index = 0; command_index < 5; ++command_index) {
             size_t length = 0;
             while (commands[command_index][length] &&
                    length < sizeof(input) - 1) {

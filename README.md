@@ -47,7 +47,7 @@ Use open pull requests and GitHub Actions runs to review staged work. New kernel
 
 ## Built-in shell
 
-The development desktop includes a small command line for system information and the RAM filesystem. Try `help`, `uname`, `meminfo`, `uptime`, `devices`, `ls`, `cat /etc/boot.txt`, `mkdir /tmp`, `touch /tmp/note`, and `write /tmp/note hello`. This shell currently runs inside the kernel and is intended for development only.
+The development desktop includes a small command line for system information and the RAM filesystem. Try `help`, `uname`, `meminfo`, `uptime`, `devices`, `modules`, `ls`, `cat /etc/boot.txt`, `mkdir /tmp`, `touch /tmp/note`, and `write /tmp/note hello`. This shell currently runs inside the kernel and is intended for development only.
 
 ## 100-module architecture
 
