@@ -827,7 +827,7 @@ namespace Desktop {
             const char* path = text_equals(input, "ls") ? "/" : input + 3;
             char listing[sizeof(status)] = {};
             int64_t listed = universe_vfs_list(path, listing, sizeof(listing));
-            if (listed < 0)
+            if (listed < 0 || listing[0] == '\0')
                 listed = universe_fat32_list_directory(
                     path, listing, sizeof(listing));
             if (listed < 0)
