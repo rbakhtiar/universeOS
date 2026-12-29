@@ -8,6 +8,7 @@
 #define PTE_WRITABLE (1ULL << 1)
 #define PTE_USER (1ULL << 2)
 #define PTE_ADDRESS_MASK 0x000FFFFFFFFFF000ULL
+#define PTE_NO_EXECUTE (1ULL << 63)
 static uint8_t backing[BACKING_PAGES * UNIVERSE_MEMORY_PAGE_SIZE]
     __attribute__((aligned(UNIVERSE_MEMORY_PAGE_SIZE)));
 static void setup_memory(uint64_t page_count) {
@@ -141,6 +142,24 @@ static void test_unmap_reclaims_empty_page_table_levels(void) {
     assert(universe_page_free(pa) == 1);
     assert(universe_memory_free_pages() == free_before);
 }
+static void test_nx_feature_detection(void) {
+    universe_vmm_test_set_nx_supported(0);
+    setup_memory(16);
+    assert(!universe_vmm_no_execute_enabled());
+    const uint64_t space = universe_vmm_space_create();
+    const uint64_t page = universe_page_alloc_zero();
+    assert(space && page);
+    assert(!universe_vmm_space_map_page(
+        space, 0x0000000010000000ULL, page,
+        UNIVERSE_VMM_USER | UNIVERSE_VMM_NO_EXECUTE));
+    assert(universe_page_free(page));
+    assert(universe_vmm_space_destroy(space));
+
+    universe_vmm_test_set_nx_supported(1);
+    setup_memory(16);
+    assert(universe_vmm_no_execute_enabled());
+}
+
 static void test_isolated_user_address_spaces(void) {
     setup_memory(64);
     const uint64_t kernel_root = universe_vmm_root_physical();
@@ -153,8 +172,12 @@ static void test_isolated_user_address_spaces(void) {
     const uint64_t space_b = universe_vmm_space_create();
     assert(space_a && space_b && space_a != space_b);
 
+    assert(!universe_vmm_space_map_page(
+        space_a, va, pa_a, UNIVERSE_VMM_USER | UNIVERSE_VMM_WRITE));
     assert(universe_vmm_space_map_page(
-        space_a, va, pa_a, UNIVERSE_VMM_USER | UNIVERSE_VMM_WRITE) == 1);
+        space_a, va, pa_a, UNIVERSE_VMM_USER | UNIVERSE_VMM_WRITE |
+        UNIVERSE_VMM_NO_EXECUTE) == 1);
+    assert((read_leaf_entry(va) & PTE_NO_EXECUTE) != 0);
     assert(universe_vmm_space_map_page(
         space_b, va, pa_b, UNIVERSE_VMM_USER) == 1);
 
@@ -175,7 +198,10 @@ static void test_isolated_user_address_spaces(void) {
         space_a, va + UNIVERSE_MEMORY_PAGE_SIZE, pa_b,
         UNIVERSE_VMM_USER | UNIVERSE_VMM_GLOBAL) == 0);
     assert(universe_vmm_space_protect_page(
+        space_a, va, UNIVERSE_VMM_USER | UNIVERSE_VMM_WRITE) == 0);
+    assert(universe_vmm_space_protect_page(
         space_a, va, UNIVERSE_VMM_USER) == 1);
+    assert((read_leaf_entry(va) & PTE_NO_EXECUTE) == 0);
     assert(universe_vmm_space_protect_page(
         space_a, va, UNIVERSE_VMM_USER | UNIVERSE_VMM_GLOBAL) == 0);
 
@@ -204,6 +230,7 @@ int main(void) {
     test_page_table_allocation_rolls_back_on_exhaustion();
     test_protect_promotes_user_access_at_every_level();
     test_unmap_reclaims_empty_page_table_levels();
+    test_nx_feature_detection();
     test_isolated_user_address_spaces();
     puts("UniverseOS virtual memory tests: PASS");
     return 0;
