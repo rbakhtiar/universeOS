@@ -129,7 +129,7 @@ $(LIMINE_HEADER): | $(INCLUDE)
 		-o "$@"; \
 	fi
 
-$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/memory.h kernel/heap.h kernel/vmm.h kernel/task.h kernel/vfs.h kernel/drivers/ps2.h kernel/device.h kernel/modules/module.h kernel/include/kernel/interrupts.hpp kernel/include/kernel/serial.hpp $(LIMINE_HEADER) | $(BUILD)
+$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/memory.h kernel/heap.h kernel/vmm.h kernel/task.h kernel/vfs.h kernel/drivers/ps2.h kernel/device.h kernel/modules/module.h kernel/modules/core/module_registry/runtime.h kernel/include/kernel/interrupts.hpp kernel/include/kernel/serial.hpp $(LIMINE_HEADER) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(CPP_SRC) -o $(CPP_OBJ)
 
 $(MEMORY_OBJ): $(MEMORY_SRC) kernel/memory.h | $(BUILD)

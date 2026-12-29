@@ -1,7 +1,7 @@
 #pragma once
 
 #include <stddef.h>
-#include "module.h"
+#include "../../module.h"
 
 #ifdef __cplusplus
 extern "C" {
