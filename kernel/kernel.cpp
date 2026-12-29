@@ -834,7 +834,19 @@ namespace Desktop {
             }
             input[length] = '\0';
             input_length = length;
+
+            universe::serial::print("[UniverseOS] shell self-test command ");
+            universe::serial::print_dec(command_index + 1);
+            universe::serial::print(": ");
+            universe::serial::print(commands[command_index]);
+            universe::serial::print("\n");
+
             execute_command();
+
+            universe::serial::print("[UniverseOS] shell self-test result: ");
+            universe::serial::print(status);
+            universe::serial::print("\n");
+
             if (!text_starts_with(status, expected[command_index]))
                 return false;
         }
