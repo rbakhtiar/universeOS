@@ -1,54 +1,58 @@
-
 #!/usr/bin/env bash
-
 set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-
 cd "$ROOT"
 
 echo "================================"
 echo "       universeOS BUILDER"
 echo "================================"
 
-echo "[1/5] Checking build tools..."
-
-for tool in make clang ld.lld xorriso; do
+REQUIRED=(git make gcc g++ nasm rustc rustup xorriso curl ruby)
+for tool in "${REQUIRED[@]}"; do
     command -v "$tool" >/dev/null 2>&1 || {
         echo "Missing dependency: $tool"
         exit 1
     }
 done
 
-echo "[2/5] Preparing build directory..."
+echo "[1/6] Installing the freestanding Rust target..."
+rustup target add x86_64-unknown-none
 
-mkdir -p build dist
+echo "[2/6] Preparing Limine..."
+if [[ ! -x limine-binary/limine ||
+      ! -f limine-binary/limine-bios.sys ||
+      ! -f limine-binary/limine-bios-cd.bin ||
+      ! -f limine-binary/limine-uefi-cd.bin ]]; then
+    if [[ ! -d limine-binary/.git ]]; then
+        git clone --depth=1 --branch=v8.x-binary \
+            https://github.com/limine-bootloader/limine.git limine-binary
+    fi
+    make -C limine-binary
+fi
 
-echo "[3/5] Compiling kernel..."
+echo "[3/6] Running allocator tests..."
+make test-memory
 
+echo "[4/6] Building bootable ISO..."
 make clean
+make all
 
-make all TOOLCHAIN=llvm
-
-echo "[4/5] Locating ISO..."
-
-ISO="$(find . -maxdepth 1 -type f \
-    -name '*.iso' -print -quit)"
-
-if [[ -z "$ISO" ]]; then
-    echo "ISO generation failed."
+ISO="build/universeOS.iso"
+if [[ ! -s "$ISO" ]]; then
+    echo "ISO generation failed: $ISO not found or empty."
     exit 1
 fi
 
+echo "[5/6] Preparing release artifact..."
+mkdir -p dist
 cp "$ISO" dist/UniverseOS.iso
 
-echo "[5/5] Generating release metadata..."
-
-ruby tools/release/manifest.rb \
-    dist/UniverseOS.iso
-
+echo "[6/6] Generating and verifying release metadata..."
+ruby tools/release/manifest.rb dist/UniverseOS.iso
 ruby tools/release/verify.rb
 
 echo
 echo "BUILD SUCCESSFUL"
 echo "Artifact: dist/UniverseOS.iso"
+echo "Manifest: dist/UniverseOS.manifest.json"
