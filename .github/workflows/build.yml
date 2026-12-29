@@ -1,4 +1,3 @@
-
 name: Build UniverseOS
 
 on:
@@ -16,7 +15,7 @@ jobs:
       - name: Checkout UniverseOS
         uses: actions/checkout@v4
 
-      - name: Install dependencies
+      - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -28,37 +27,28 @@ jobs:
             mtools \
             curl \
             git \
-            make
+            make \
+            ruby \
+            qemu-system-x86
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-unknown-none
 
-      - name: Download Limine
-        run: |
-          git clone \
-            https://github.com/limine-bootloader/limine.git \
-            --branch=v8.x-binary \
-            --depth=1 \
-            limine-binary
+      - name: Check build environment
+        run: ./scripts/check-env.sh
 
-      - name: Build Limine utility
-        run: |
-          make -C limine-binary
+      - name: Test, build, and verify release
+        run: ./scripts/build.sh
 
-      - name: Build UniverseOS
-        run: |
-          make clean
-          make
+      - name: Boot ISO in QEMU
+        run: ./scripts/boot-smoke-test.sh
 
-      - name: Verify ISO
-        run: |
-          test -f build/universeOS.iso
-          ls -lh build/universeOS.iso
-
-      - name: Upload UniverseOS ISO
+      - name: Upload UniverseOS ISO and manifest
         uses: actions/upload-artifact@v4
         with:
-          name: universeOS-ISO
-          path: build/universeOS.iso
+          name: universeOS-release
+          path: |
+            dist/UniverseOS.iso
+            dist/UniverseOS.manifest.json

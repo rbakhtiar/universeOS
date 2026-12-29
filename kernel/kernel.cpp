@@ -2,6 +2,23 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <limine.h>
+#include "memory.h"
+#include "heap.h"
+#include "vmm.h"
+#include "task.h"
+#include "process.h"
+#include "vfs.h"
+#include "drivers/ps2.h"
+#include "device.h"
+#include "pci.h"
+#include "block.h"
+#include "ata_pio.h"
+#include "fat32.h"
+#include "gpt.h"
+#include "modules/module.h"
+#include "modules/core/module_registry/runtime.h"
+#include "kernel/interrupts.hpp"
+#include "kernel/serial.hpp"
 
 // ============================================================
 // UNIVERSEOS KERNEL
@@ -35,26 +52,32 @@ static volatile struct limine_framebuffer_request framebuffer_request = {
     .revision = 0
 };
 
+USED SECTION(".limine_requests")
+static volatile struct limine_memmap_request memory_map_request = {
+    .id = LIMINE_MEMMAP_REQUEST,
+    .revision = 0
+};
+
+USED SECTION(".limine_requests")
+static volatile struct limine_hhdm_request hhdm_request = {
+    .id = LIMINE_HHDM_REQUEST,
+    .revision = 0
+};
+
 USED SECTION(".limine_requests_end")
 static volatile uint64_t requests_end[2] = {
     0xadc0e0531bb10d03,
     0x9572709f31764c62
 };
 
-// ---------------- HARDWARE I/O ----------------
-
-static inline uint8_t inb(uint16_t port) {
-    uint8_t value;
-    asm volatile("inb %1, %0" : "=a"(value) : "Nd"(port));
-    return value;
-}
-
-static inline void outb(uint16_t port, uint8_t value) {
-    asm volatile("outb %0, %1" : : "a"(value), "Nd"(port));
-}
+// ---------------- CPU RELAXATION ----------------
 
 static inline void cpu_pause() {
     asm volatile("pause");
+}
+
+static inline void cpu_wait_for_interrupt() {
+    asm volatile("hlt" ::: "memory");
 }
 
 // ---------------- COLOR PALETTE ----------------
@@ -243,78 +266,6 @@ namespace Graphics {
                 x += 6 * scale;
             }
         }
-    }
-}
-
-// ---------------- PS/2 CONTROLLER ----------------
-
-namespace PS2 {
-
-    constexpr uint16_t DATA = 0x60;
-    constexpr uint16_t STATUS = 0x64;
-    constexpr uint16_t COMMAND = 0x64;
-
-    static bool wait_input() {
-        for (int i = 0; i < 100000; i++) {
-            if (!(inb(STATUS) & 2))
-                return true;
-            cpu_pause();
-        }
-        return false;
-    }
-
-    static bool wait_output() {
-        for (int i = 0; i < 100000; i++) {
-            if (inb(STATUS) & 1)
-                return true;
-            cpu_pause();
-        }
-        return false;
-    }
-
-    static void command(uint8_t value) {
-        if (wait_input())
-            outb(COMMAND, value);
-    }
-
-    static void write(uint8_t value) {
-        if (wait_input())
-            outb(DATA, value);
-    }
-
-    static bool read(uint8_t& value) {
-        if (!wait_output())
-            return false;
-
-        value = inb(DATA);
-        return true;
-    }
-
-    static void mouse_write(uint8_t value) {
-        command(0xD4);
-        write(value);
-    }
-
-    static bool initialize_mouse() {
-        command(0xA8);
-
-        mouse_write(0xF5);
-        uint8_t response;
-
-        if (!read(response))
-            return false;
-
-        mouse_write(0xF6);
-
-        if (!read(response))
-            return false;
-
-        mouse_write(0xF4);
-
-        if (!read(response))
-            return false;
-
-        return true;
     }
 }
 
@@ -716,6 +667,292 @@ namespace Desktop {
         }
     }
 
+    static bool text_equals(const char* left, const char* right) {
+        if (!left || !right) return false;
+        size_t i = 0;
+        while (left[i] && right[i] && left[i] == right[i]) ++i;
+        return left[i] == '\0' && right[i] == '\0';
+    }
+
+    static bool text_starts_with(const char* value, const char* prefix) {
+        if (!value || !prefix) return false;
+        size_t i = 0;
+        while (prefix[i]) {
+            if (value[i] != prefix[i]) return false;
+            ++i;
+        }
+        return true;
+    }
+
+    static void append_number(char* output, size_t capacity, uint64_t value) {
+        if (!output || capacity == 0) return;
+        char digits[21];
+        size_t count = 0;
+        do {
+            digits[count++] = static_cast<char>('0' + (value % 10));
+            value /= 10;
+        } while (value && count < sizeof(digits));
+        size_t position = 0;
+        while (count && position + 1 < capacity)
+            output[position++] = digits[--count];
+        output[position] = '\0';
+    }
+
+    static void execute_command() {
+        if (input_length == 0) {
+            set_status("EMPTY COMMAND");
+            return;
+        }
+        if (text_equals(input, "help")) {
+            set_status("HELP: help uname meminfo uptime devices modules module-status ls cat write mkdir touch echo clear");
+            return;
+        }
+        if (text_equals(input, "uname")) {
+            set_status("UniverseOS x86_64 Limine kernel");
+            return;
+        }
+        if (text_equals(input, "meminfo")) {
+            char message[64] = "FREE PAGES: ";
+            append_number(message + 12, sizeof(message) - 12,
+                          universe_memory_free_pages());
+            size_t position = 12;
+            while (message[position]) ++position;
+            const char suffix[] = " / ";
+            for (size_t i = 0; i < sizeof(suffix); ++i)
+                message[position++] = suffix[i];
+            append_number(message + position, sizeof(message) - position,
+                          universe_memory_total_pages());
+            set_status(message);
+            return;
+        }
+        if (text_equals(input, "uptime")) {
+            char message[64] = "UPTIME: ";
+            append_number(message + 8, sizeof(message) - 8,
+                          universe::interrupts::timer_ticks() / 100);
+            size_t position = 8;
+            while (message[position]) ++position;
+            const char suffix[] = " SECONDS";
+            for (size_t i = 0; i < sizeof(suffix); ++i)
+                message[position++] = suffix[i];
+            set_status(message);
+            return;
+        }
+        if (text_equals(input, "devices")) {
+            set_status("DEVICES: serial0 framebuffer0 pit0 ps2-controller");
+            return;
+        }
+        if (text_equals(input, "modules")) {
+            size_t count = 0;
+            const UniverseModuleDescriptor *const *catalog =
+                universe_module_catalog(&count);
+
+            if (!catalog || count != UNIVERSE_MODULE_EXPECTED_COUNT) {
+                set_status("MODULE CATALOG INVALID");
+                return;
+            }
+
+            size_t active = 0;
+            size_t experimental = 0;
+            size_t planned = 0;
+
+            for (size_t i = 0; i < count; ++i) {
+                if (!catalog[i])
+                    continue;
+
+                if (catalog[i]->state == UNIVERSE_MODULE_ACTIVE)
+                    ++active;
+                else if (catalog[i]->state == UNIVERSE_MODULE_EXPERIMENTAL)
+                    ++experimental;
+                else if (catalog[i]->state == UNIVERSE_MODULE_PLANNED)
+                    ++planned;
+            }
+
+            char message[64] = "MODULES: ";
+            size_t position = 9;
+            append_number(message + position, sizeof(message) - position, count);
+            while (message[position])
+                ++position;
+
+            const char* labels[] = {" A:", " E:", " P:"};
+            const size_t values[] = {active, experimental, planned};
+
+            for (size_t i = 0; i < 3; ++i) {
+                for (size_t j = 0; labels[i][j]; ++j)
+                    message[position++] = labels[i][j];
+                message[position] = '\0';
+                append_number(message + position, sizeof(message) - position,
+                              values[i]);
+                while (message[position])
+                    ++position;
+            }
+
+            set_status(message);
+            return;
+        }
+        if (text_equals(input, "module-status")) {
+            const size_t ready =
+                universe_module_runtime_count(UNIVERSE_MODULE_RUNTIME_READY);
+            const size_t bound = universe_module_runtime_bound_count();
+            const size_t failed =
+                universe_module_runtime_count(UNIVERSE_MODULE_RUNTIME_FAILED);
+
+            char message[64] = "RUNTIME READY ";
+            size_t position = 14;
+            append_number(message + position, sizeof(message) - position, ready);
+            while (message[position]) ++position;
+
+            message[position++] = '/';
+            message[position] = '\0';
+            append_number(message + position, sizeof(message) - position, bound);
+            while (message[position]) ++position;
+
+            const char failed_label[] = " FAILED ";
+            for (size_t i = 0; i < sizeof(failed_label); ++i)
+                message[position++] = failed_label[i];
+
+            append_number(message + position, sizeof(message) - position, failed);
+            set_status(message);
+            return;
+        }
+
+        if (text_equals(input, "clear")) {
+            set_status("TERMINAL STATUS CLEARED");
+            return;
+        }
+        if (text_starts_with(input, "echo ")) {
+            set_status(input + 5);
+            return;
+        }
+        if (text_equals(input, "ls") || text_starts_with(input, "ls ")) {
+            const char* path = text_equals(input, "ls") ? "/" : input + 3;
+            char listing[sizeof(status)] = {};
+            int64_t listed = universe_vfs_list(path, listing, sizeof(listing));
+            if (listed < 0 || listing[0] == '\0')
+                listed = universe_fat32_list_directory(
+                    path, listing, sizeof(listing));
+            if (listed < 0)
+                set_status("LS: PATH INVALID OR LIST TOO LONG");
+            else if (listing[0] == '\0')
+                set_status("DIRECTORY EMPTY");
+            else
+                set_status(listing);
+            return;
+        }
+        if (text_starts_with(input, "cat ")) {
+            char contents[sizeof(status)] = {};
+            int64_t count = universe_vfs_read(
+                input + 4, 0, contents, sizeof(contents) - 1);
+            if (count < 0)
+                count = universe_fat32_read_file(
+                    input + 4, 0, contents, sizeof(contents) - 1);
+            if (count < 0) {
+                set_status("CAT: FILE NOT FOUND");
+                return;
+            }
+            if (count == 0) {
+                set_status("FILE EMPTY");
+                return;
+            }
+            for (int64_t i = 0; i < count; ++i) {
+                const unsigned char c = static_cast<unsigned char>(contents[i]);
+                if (c < 32 || c > 126) contents[i] = '.';
+            }
+            contents[count] = '\0';
+            set_status(contents);
+            return;
+        }
+        if (text_starts_with(input, "mkdir ")) {
+            set_status(universe_vfs_mkdir(input + 6) ?
+                       "DIRECTORY CREATED" : "MKDIR: FAILED");
+            return;
+        }
+        if (text_starts_with(input, "touch ")) {
+            set_status(universe_vfs_create_file(input + 6) ?
+                       "FILE CREATED" : "TOUCH: FAILED");
+            return;
+        }
+        if (text_starts_with(input, "write ")) {
+            const char* arguments = input + 6;
+            size_t path_length = 0;
+            while (arguments[path_length] && arguments[path_length] != ' ')
+                ++path_length;
+
+            if (path_length == 0 || arguments[path_length] == '\0' ||
+                path_length >= 96) {
+                set_status("WRITE: USE write /path text");
+                return;
+            }
+
+            char path[96];
+            for (size_t i = 0; i < path_length; ++i)
+                path[i] = arguments[i];
+            path[path_length] = '\0';
+
+            const char* data = arguments + path_length + 1;
+            uint64_t existing_size = 0;
+            if (!universe_vfs_get_size(path, &existing_size) &&
+                !universe_vfs_create_file(path)) {
+                set_status("WRITE: FILE CREATE FAILED");
+                return;
+            }
+
+            size_t data_length = 0;
+            while (data[data_length]) ++data_length;
+            if (!universe_vfs_truncate(path, 0)) {
+                set_status("WRITE: TRUNCATE FAILED");
+                return;
+            }
+
+            const int64_t written =
+                universe_vfs_write(path, 0, data, data_length);
+            set_status(written == static_cast<int64_t>(data_length) ?
+                       "FILE WRITTEN" : "WRITE: FAILED");
+            return;
+        }
+
+        set_status("UNKNOWN COMMAND - TYPE help");
+    }
+
+    static bool shell_self_test() {
+        const char* commands[] = {
+            "help", "modules", "ls /etc", "write /etc/shell.txt ready",
+            "cat /etc/shell.txt"
+        };
+        const char* expected[] = {
+            "HELP:", "MODULES: 100", "boot.txt", "FILE WRITTEN", "ready"
+        };
+
+        for (size_t command_index = 0; command_index < 5; ++command_index) {
+            size_t length = 0;
+            while (commands[command_index][length] &&
+                   length < sizeof(input) - 1) {
+                input[length] = commands[command_index][length];
+                ++length;
+            }
+            input[length] = '\0';
+            input_length = length;
+
+            universe::serial::print("[UniverseOS] shell self-test command ");
+            universe::serial::print_dec(command_index + 1);
+            universe::serial::print(": ");
+            universe::serial::print(commands[command_index]);
+            universe::serial::print("\n");
+
+            execute_command();
+
+            universe::serial::print("[UniverseOS] shell self-test result: ");
+            universe::serial::print(status);
+            universe::serial::print("\n");
+
+            if (!text_starts_with(status, expected[command_index]))
+                return false;
+        }
+
+        input_length = 0;
+        input[0] = '\0';
+        return true;
+    }
+
     static void keyboard_event(char c) {
         if (c == 27) {
             if (window_open)
@@ -739,14 +976,14 @@ namespace Desktop {
         }
 
         if (c == '\n') {
-            set_status("ENTER PRESSED");
+            execute_command();
             input_length = 0;
             input[0] = 0;
             return;
         }
 
         if (c >= 32 && c <= 126 &&
-            input_length < sizeof(input) - 1) {
+            input_length < 54) {
             input[input_length++] = c;
             input[input_length] = 0;
             set_status("KEYBOARD INPUT RECEIVED");
@@ -754,58 +991,513 @@ namespace Desktop {
     }
 }
 
+// ---------------- DEVICE REGISTRY ADAPTERS ----------------
+
+static int serial_device_write(void*, const void* buffer, size_t size) {
+    if (!buffer && size != 0) return 0;
+    const char* bytes = static_cast<const char*>(buffer);
+    for (size_t i = 0; i < size; ++i) universe::serial::write(bytes[i]);
+    return 1;
+}
+
+static int timer_device_read(void*, void* buffer, size_t size) {
+    if (!buffer || size < sizeof(uint64_t)) return 0;
+    *static_cast<uint64_t*>(buffer) = universe::interrupts::timer_ticks();
+    return 1;
+}
+
+static int ps2_device_read(void* context, void* buffer, size_t size) {
+    return universe_ps2_read_event(context, buffer, size);
+}
+
+static bool initialize_device_registry() {
+    universe_device_registry_init();
+    if (!universe_device_register("serial0", UNIVERSE_DEVICE_CONSOLE,
+            UNIVERSE_DEVICE_ONLINE, nullptr, nullptr,
+            serial_device_write, nullptr)) return false;
+    if (!universe_device_register("framebuffer0", UNIVERSE_DEVICE_DISPLAY,
+            UNIVERSE_DEVICE_ONLINE, nullptr, nullptr, nullptr, nullptr)) return false;
+    if (!universe_device_register("pit0", UNIVERSE_DEVICE_TIMER,
+            UNIVERSE_DEVICE_OFFLINE, nullptr, timer_device_read, nullptr, nullptr)) return false;
+    if (!universe_device_register("ps2-controller", UNIVERSE_DEVICE_INPUT,
+            UNIVERSE_DEVICE_DEGRADED, nullptr, ps2_device_read, nullptr, nullptr)) return false;
+    return true;
+}
+
 // ---------------- INPUT POLLING ----------------
 
 static bool poll_input() {
     bool changed = false;
-
-    while (inb(PS2::STATUS) & 1) {
-        uint8_t status = inb(PS2::STATUS);
-        uint8_t value = inb(PS2::DATA);
-
-        if (status & 0x20) {
-            if (Mouse::process(value)) {
+    UniversePs2Event event = {};
+    while (universe_device_read("ps2-controller", &event, sizeof(event))) {
+        if (event.source) {
+            if (Mouse::process(event.value)) {
                 Desktop::mouse_event();
                 changed = true;
             }
         } else {
-            char c = Keyboard::process(value);
-
+            char c = Keyboard::process(event.value);
             if (c) {
                 Desktop::keyboard_event(c);
                 changed = true;
             }
         }
     }
-
     return changed;
+}
+
+// ---------------- PHYSICAL MEMORY INITIALIZATION ----------------
+
+static bool initialize_physical_memory() {
+    limine_memmap_response* response = memory_map_request.response;
+    limine_hhdm_response* hhdm = hhdm_request.response;
+
+    if (!response || !response->entries || response->entry_count == 0 || !hhdm)
+        return false;
+
+    universe_memory_init();
+    universe_memory_set_hhdm_offset(hhdm->offset);
+
+    for (uint64_t i = 0; i < response->entry_count; ++i) {
+        limine_memmap_entry* entry = response->entries[i];
+
+        if (entry && entry->type == LIMINE_MEMMAP_USABLE)
+            universe_memory_add_region(entry->base, entry->length);
+    }
+
+    return universe_memory_total_pages() != 0;
+}
+
+// ---------------- COOPERATIVE KERNEL TASK TEST ----------------
+
+static uint64_t scheduler_task_a_runs = 0;
+static uint64_t scheduler_task_b_runs = 0;
+
+static void scheduler_task_a(void*) {
+    for (uint32_t i = 0; i < 4; ++i) {
+        ++scheduler_task_a_runs;
+        universe_task_yield();
+    }
+}
+
+static void scheduler_task_b(void*) {
+    for (uint32_t i = 0; i < 4; ++i) {
+        ++scheduler_task_b_runs;
+        universe_task_yield();
+    }
+}
+
+static volatile uint32_t timer_callback_count = 0;
+static void kernel_timer_callback(void*) {
+    timer_callback_count = timer_callback_count + 1;
 }
 
 // ---------------- KERNEL ENTRY ----------------
 
 extern "C" void kernel_main() {
 
-    if (!Graphics::initialize()) {
+    universe::serial::initialize();
+    universe::serial::print("\n[UniverseOS] kernel entry reached\n");
+
+    if (!universe::interrupts::initialize()) {
+        universe::serial::print("[UniverseOS] IDT initialization failed\n");
         for (;;) {
             cpu_pause();
         }
     }
 
+    universe::serial::print("[UniverseOS] IDT installed; IRQs remain disabled\n");
+
+    if (!Graphics::initialize()) {
+        universe::serial::print("[UniverseOS] framebuffer unavailable\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    if (!initialize_physical_memory()) {
+        universe::serial::print("[UniverseOS] memory map or HHDM unavailable\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    universe_heap_init();
+
+    void* heap_probe = universe_kmalloc(64);
+    if (!heap_probe) {
+        universe::serial::print("[UniverseOS] kernel heap allocation failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    volatile uint8_t* heap_probe_bytes =
+        static_cast<volatile uint8_t*>(heap_probe);
+    heap_probe_bytes[0] = 0xA5;
+    heap_probe_bytes[63] = 0x5A;
+
+    if (heap_probe_bytes[0] != 0xA5 ||
+        heap_probe_bytes[63] != 0x5A ||
+        !universe_kfree(heap_probe)) {
+        universe::serial::print("[UniverseOS] kernel heap self-test failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    universe::serial::print("[UniverseOS] kernel heap online\n");
+
+    if (!universe_vmm_init()) {
+        universe::serial::print("[UniverseOS] virtual memory manager init failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    constexpr uint64_t VMM_PROBE_VIRTUAL = 0x0000400000000000ULL;
+    uint64_t existing_mapping = 0;
+
+    if (universe_vmm_translate(VMM_PROBE_VIRTUAL, &existing_mapping)) {
+        universe::serial::print("[UniverseOS] VMM probe address already mapped\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    const uint64_t vmm_probe_physical = universe_page_alloc_zero();
+    if (!vmm_probe_physical ||
+        !universe_vmm_map_page(VMM_PROBE_VIRTUAL,
+                               vmm_probe_physical,
+                               UNIVERSE_VMM_WRITE)) {
+        universe::serial::print("[UniverseOS] VMM page-map self-test failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    volatile uint64_t* vmm_probe =
+        reinterpret_cast<volatile uint64_t*>(VMM_PROBE_VIRTUAL);
+    vmm_probe[0] = 0x554E495645525345ULL;
+    vmm_probe[511] = 0x4F535F564D4D5F31ULL;
+
+    uint64_t translated = 0;
+    const bool vmm_valid =
+        vmm_probe[0] == 0x554E495645525345ULL &&
+        vmm_probe[511] == 0x4F535F564D4D5F31ULL &&
+        universe_vmm_translate(VMM_PROBE_VIRTUAL + 0x123, &translated) &&
+        translated == vmm_probe_physical + 0x123;
+
+    uint64_t unmapped_physical = 0;
+    const bool unmapped =
+        universe_vmm_unmap_page(VMM_PROBE_VIRTUAL, &unmapped_physical) &&
+        unmapped_physical == vmm_probe_physical &&
+        !universe_vmm_translate(VMM_PROBE_VIRTUAL, &translated);
+
+    if (!vmm_valid || !unmapped ||
+        !universe_page_free(vmm_probe_physical)) {
+        universe::serial::print("[UniverseOS] VMM page-map self-test failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    universe::serial::print("[UniverseOS] virtual memory manager online\n");
+
+    if (!universe_process_init()) {
+        universe::serial::print("[UniverseOS] process manager initialization failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+    universe::serial::print("[UniverseOS] process manager online\n");
+
+    universe_task_init();
+    if (!universe_task_create(scheduler_task_a, nullptr) ||
+        !universe_task_create(scheduler_task_b, nullptr)) {
+        universe::serial::print("[UniverseOS] task creation failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    universe_task_run_until_idle();
+
+    if (scheduler_task_a_runs != 4 || scheduler_task_b_runs != 4 ||
+        universe_task_current_id() != 0) {
+        universe::serial::print("[UniverseOS] cooperative scheduler self-test failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    /*
+     * Reuse every task slot after completion. This exercises reaping from the
+     * real kernel stack and catches stale/unfinished task records at boot.
+     */
+    for (uint32_t i = 0; i < 8; ++i) {
+        if (!universe_task_create(scheduler_task_a, nullptr)) {
+            universe::serial::print("[UniverseOS] scheduler slot reuse failed\n");
+            for (;;) cpu_pause();
+        }
+    }
+
+    if (universe_task_create(scheduler_task_a, nullptr)) {
+        universe::serial::print("[UniverseOS] scheduler capacity check failed\n");
+        for (;;) cpu_pause();
+    }
+
+    universe_task_run_until_idle();
+
+    if (scheduler_task_a_runs != 36 || scheduler_task_b_runs != 4 ||
+        universe_task_current_id() != 0) {
+        universe::serial::print("[UniverseOS] scheduler reuse self-test failed\n");
+        for (;;) cpu_pause();
+    }
+
+    universe::serial::print("[UniverseOS] cooperative scheduler online\n");
+
+    static const char vfs_message[] = "UniverseOS RAM filesystem is operational.";
+    char vfs_readback[sizeof(vfs_message)];
+
+    if (!universe_vfs_init() ||
+        !universe_vfs_mkdir("/etc") ||
+        !universe_vfs_create_file("/etc/boot.txt") ||
+        universe_vfs_write("/etc/boot.txt", 0,
+                           vfs_message, sizeof(vfs_message)) !=
+                           (int64_t)sizeof(vfs_message) ||
+        universe_vfs_read("/etc/boot.txt", 0,
+                          vfs_readback, sizeof(vfs_readback)) !=
+                          (int64_t)sizeof(vfs_message)) {
+        universe::serial::print("[UniverseOS] VFS self-test failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    bool vfs_matches = true;
+    for (size_t i = 0; i < sizeof(vfs_message); ++i) {
+        if (vfs_readback[i] != vfs_message[i])
+            vfs_matches = false;
+    }
+
+    if (!vfs_matches) {
+        universe::serial::print("[UniverseOS] VFS data verification failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    universe::serial::print("[UniverseOS] RAM filesystem online\n");
+
+    if (!Desktop::shell_self_test()) {
+        universe::serial::print("[UniverseOS] shell self-test failed\n");
+        for (;;) cpu_pause();
+    }
+    universe::serial::print("[UniverseOS] shell ready\n");
+
+    universe::serial::print("[UniverseOS] physical memory manager online; managed pages=");
+    universe::serial::print_dec(universe_memory_total_pages());
+    universe::serial::print(", free pages=");
+    universe::serial::print_dec(universe_memory_free_pages());
+    universe::serial::print("\n");
+
+    if (!initialize_device_registry()) {
+        universe::serial::print("[UniverseOS] device registry initialization failed\n");
+        for (;;) cpu_pause();
+    }
+    universe::serial::print("[UniverseOS] device registry online; devices=");
+    universe::serial::print_dec(universe_device_count());
+    universe::serial::print("\n");
+
+    if (!universe_block_init()) {
+        universe::serial::print("[UniverseOS] block registry initialization failed\\n");
+        for (;;) cpu_pause();
+    }
+    universe::serial::print("[UniverseOS] block-device registry initialized\\n");
+
+    const uint32_t pci_count = universe_pci_scan();
+    const int ata_count = universe_ata_pio_init();
+    universe::serial::print("[UniverseOS] legacy ATA PIO devices=");
+    universe::serial::print_dec(ata_count < 0 ? 0U : (uint64_t)ata_count);
+    universe::serial::print("\n");
+    bool fat32_mounted = false;
+    if (ata_count > 0) {
+        for (uint32_t disk_index = 0;
+             disk_index < static_cast<uint32_t>(ata_count) && !fat32_mounted;
+             ++disk_index) {
+            uint32_t block_id = 0;
+            if (!universe_ata_pio_get_device_id(disk_index, &block_id))
+                continue;
+
+            if (universe_fat32_mount(block_id)) {
+                fat32_mounted = true;
+                break;
+            }
+            if (!universe_gpt_scan(block_id))
+                continue;
+
+            const uint32_t partition_count = universe_gpt_count();
+            for (uint32_t partition_index = 0;
+                 partition_index < partition_count && !fat32_mounted;
+                 ++partition_index) {
+                UniverseGptPartition partition = {};
+                if (!universe_gpt_get(partition_index, &partition) ||
+                    partition.last_lba < partition.first_lba)
+                    continue;
+                const uint64_t sectors =
+                    partition.last_lba - partition.first_lba + 1ULL;
+                fat32_mounted = universe_fat32_mount_partition(
+                    block_id, partition.first_lba, sectors) != 0;
+            }
+        }
+    }
+    universe::serial::print(fat32_mounted ?
+        "[UniverseOS] FAT32 volume mounted\n" :
+        "[UniverseOS] no mountable FAT32 volume found\n");
+
+    universe::serial::print("[UniverseOS] PCI scan complete; devices=");
+    universe::serial::print_dec(pci_count);
+    universe::serial::print("\n");
+    for (uint32_t i = 0; i < pci_count; ++i) {
+        UniversePciDevice pci = {};
+        if (!universe_pci_get(i, &pci)) continue;
+        universe::serial::print("[UniverseOS] PCI ");
+        universe::serial::print_dec(pci.bus);
+        universe::serial::print(":");
+        universe::serial::print_dec(pci.device);
+        universe::serial::print(".");
+        universe::serial::print_dec(pci.function);
+        universe::serial::print(" id=");
+        universe::serial::print_hex(pci.vendor_id);
+        universe::serial::print(":");
+        universe::serial::print_hex(pci.device_id);
+        universe::serial::print(" class=");
+        universe::serial::print_hex(pci.class_code);
+        universe::serial::print(":");
+        universe::serial::print_hex(pci.subclass);
+        universe::serial::print("\n");
+    }
+
+    size_t module_count = 0;
+    const UniverseModuleDescriptor *const *modules =
+        universe_module_catalog(&module_count);
+    size_t active_modules = 0;
+    size_t experimental_modules = 0;
+    size_t planned_modules = 0;
+
+    if (!modules || module_count != UNIVERSE_MODULE_EXPECTED_COUNT) {
+        universe::serial::print("[UniverseOS] module catalogue validation failed\n");
+        for (;;) cpu_pause();
+    }
+
+    for (size_t i = 0; i < module_count; ++i) {
+        if (!modules[i] || !modules[i]->id || !modules[i]->module_path) {
+            universe::serial::print("[UniverseOS] invalid module descriptor\n");
+            for (;;) cpu_pause();
+        }
+
+        if (modules[i]->state == UNIVERSE_MODULE_ACTIVE)
+            ++active_modules;
+        else if (modules[i]->state == UNIVERSE_MODULE_EXPERIMENTAL)
+            ++experimental_modules;
+        else if (modules[i]->state == UNIVERSE_MODULE_PLANNED)
+            ++planned_modules;
+        else {
+            universe::serial::print("[UniverseOS] unknown module state\n");
+            for (;;) cpu_pause();
+        }
+    }
+
+    universe::serial::print("[UniverseOS] 100-module catalogue online; active=");
+    universe::serial::print_dec(active_modules);
+    universe::serial::print(", experimental=");
+    universe::serial::print_dec(experimental_modules);
+    universe::serial::print(", planned=");
+    universe::serial::print_dec(planned_modules);
+    universe::serial::print("\n");
+
     Desktop::initialize();
+    Desktop::set_status("KERNEL HEAP ONLINE");
     Mouse::initialize_position();
 
-    PS2::initialize_mouse();
+    if (universe_ps2_initialize_mouse()) {
+        universe_device_set_state("ps2-controller", UNIVERSE_DEVICE_ONLINE);
+        universe::serial::print("[UniverseOS] PS/2 mouse driver ready\n");
+    } else {
+        universe_device_set_state("ps2-controller", UNIVERSE_DEVICE_DEGRADED);
+        universe::serial::print("[UniverseOS] PS/2 mouse unavailable; keyboard polling remains active\n");
+    }
 
     // Draw the desktop once.
     Desktop::render();
 
+    if (!universe::interrupts::register_irq_handler(
+            0, kernel_timer_callback, nullptr)) {
+        universe::serial::print("[UniverseOS] timer IRQ handler registration failed\n");
+        for (;;) cpu_pause();
+    }
+
+    if (!universe::interrupts::enable_timer()) {
+        universe::serial::print("[UniverseOS] PIT timer setup failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    /* Wait for real periodic PIT interrupts before entering the desktop loop. */
+    while (universe::interrupts::timer_ticks() < 3 || timer_callback_count < 3)
+        cpu_wait_for_interrupt();
+
+    universe_device_set_state("pit0", UNIVERSE_DEVICE_ONLINE);
+    universe::serial::print("[UniverseOS] timer IRQ online; callback verified; ticks=");
+    universe::serial::print_dec(universe::interrupts::timer_ticks());
+    universe::serial::print("\n");
+
+    if (!universe_module_runtime_init() ||
+        !universe_module_runtime_register("core.boot", &universe_module_ops_core_boot) ||
+        !universe_module_runtime_register("core.module_registry", &universe_module_ops_core_module_registry) ||
+        !universe_module_runtime_register("core.interrupts", &universe_module_ops_core_interrupts) ||
+        !universe_module_runtime_register("core.clock", &universe_module_ops_core_clock) ||
+        !universe_module_runtime_register("core.scheduler", &universe_module_ops_core_scheduler) ||
+        !universe_module_runtime_register("memory.physical", &universe_module_ops_memory_physical) ||
+        !universe_module_runtime_register("memory.virtual", &universe_module_ops_memory_virtual) ||
+        !universe_module_runtime_register("memory.heap", &universe_module_ops_memory_heap) ||
+        !universe_module_runtime_register("storage.block", &universe_module_ops_storage_block) ||
+        !universe_module_runtime_register("storage.ramfs", &universe_module_ops_storage_ramfs) ||
+        !universe_module_runtime_register("drivers.ps2", &universe_module_ops_drivers_ps2) ||
+        !universe_module_runtime_start_all()) {
+        universe::serial::print("[UniverseOS] module runtime startup failed\n");
+        for (;;) cpu_pause();
+    }
+
+    const size_t runtime_ready =
+        universe_module_runtime_count(UNIVERSE_MODULE_RUNTIME_READY);
+    const size_t runtime_bound =
+        universe_module_runtime_bound_count();
+
+    if (runtime_ready != 11 || runtime_bound != 11) {
+        universe::serial::print("[UniverseOS] module runtime validation failed\n");
+        for (;;) cpu_pause();
+    }
+
+    universe::serial::print("[UniverseOS] block-device layer online; devices=");
+    universe::serial::print_dec(universe_block_count());
+    universe::serial::print("\n");
+
+    universe::serial::print("[UniverseOS] module runtime online; ready=");
+    universe::serial::print_dec(runtime_ready);
+    universe::serial::print("/");
+    universe::serial::print_dec(module_count);
+    universe::serial::print("\n");
+
     // Dirty-rendering loop.
     // No full-screen redraw while the system is idle.
     for (;;) {
-        if (poll_input()) {
+        if (poll_input())
             Desktop::render();
-        }
 
-        cpu_pause();
+        /* PIT IRQ wakes the CPU every 10 ms while input remains polled. */
+        cpu_wait_for_interrupt();
     }
 }
