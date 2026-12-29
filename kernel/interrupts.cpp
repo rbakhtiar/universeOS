@@ -50,12 +50,25 @@ bool initialize() {
     uint16_t code_selector = 0;
     asm volatile("mov %%cs, %0" : "=r"(code_selector));
 
+    universe::serial::print("[UniverseOS] IDT code selector=");
+    universe::serial::print_hex(code_selector);
+    universe::serial::print(" stub table=");
+    universe::serial::print_hex(reinterpret_cast<uintptr_t>(isr_stub_table));
+    universe::serial::print("\\n");
+
     for (uint8_t vector = 0; vector < 32; ++vector) {
         const uintptr_t handler =
             reinterpret_cast<uintptr_t>(isr_stub_table[vector]);
 
-        if (handler == 0)
+        if (handler == 0) {
+            universe::serial::print("[UniverseOS] missing exception stub vector=");
+            universe::serial::print_dec(vector);
+            universe::serial::print(" slot=");
+            universe::serial::print_hex(
+                reinterpret_cast<uintptr_t>(&isr_stub_table[vector]));
+            universe::serial::print("\\n");
             return false;
+        }
 
         set_gate(vector, handler, code_selector);
     }
