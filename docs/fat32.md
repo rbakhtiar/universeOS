@@ -20,3 +20,12 @@ not itself provide a physical storage controller driver; it consumes a block
 device registered by another driver. Host tests build a FAT32 image on the
 RAM-disk device and exercise partition offsets, nested lookup, cross-cluster
 reads, empty files, and cycle corruption.
+
+## Boot integration
+
+At boot, after legacy ATA detection, the kernel first tries each detected disk
+as a FAT32 superfloppy. If that fails, it scans GPT and tries each discovered
+partition range as a FAT32 volume. The first volume that validates is mounted.
+The shell's `ls` and `cat` commands fall back to this read-only filesystem
+when the in-memory VFS cannot resolve the requested path. Writes remain
+available only through the in-memory VFS; FAT32 writes are not implemented.
