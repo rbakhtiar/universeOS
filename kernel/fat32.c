@@ -304,21 +304,25 @@ static int resolve_path(const char *path, Fat32DirEntry *result) {
         Fat32DirEntry next;
         const int found = find_directory_entry(
             current.cluster, short_name, &next);
-        if (found != 1 || !valid_cluster(next.cluster))
+        if (found != 1)
             return 0;
 
         size_t remaining = position;
         while (remaining < path_length && path[remaining] == '/')
             ++remaining;
-        if (remaining < path_length) {
-            if (!(next.attributes & FAT32_ATTR_DIRECTORY))
+        const int is_directory =
+            (next.attributes & FAT32_ATTR_DIRECTORY) != 0;
+        if ((remaining < path_length || remaining != position) &&
+            !is_directory)
+            return 0;
+        if (is_directory) {
+            if (!valid_cluster(next.cluster))
                 return 0;
-        } else {
-            current = next;
+        } else if (next.size != 0 && !valid_cluster(next.cluster)) {
+            return 0;
         }
 
-        if (remaining < path_length)
-            current = next;
+        current = next;
         position = remaining;
     }
 
@@ -483,12 +487,13 @@ int64_t universe_fat32_read_file(const char *path, uint64_t offset,
 
     Fat32DirEntry entry;
     if (!resolve_path(path, &entry) ||
-        (entry.attributes & FAT32_ATTR_DIRECTORY) ||
-        !valid_cluster(entry.cluster))
+        (entry.attributes & FAT32_ATTR_DIRECTORY))
         return -1;
 
     if (length == 0 || offset >= entry.size)
         return 0;
+    if (!valid_cluster(entry.cluster))
+        return -1;
 
     uint64_t remaining = (uint64_t)entry.size - offset;
     if (remaining > length)
