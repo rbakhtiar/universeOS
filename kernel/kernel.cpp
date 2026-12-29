@@ -1291,6 +1291,12 @@ extern "C" void kernel_main() {
     universe::serial::print_dec(universe_device_count());
     universe::serial::print("\n");
 
+    if (!universe_block_init()) {
+        universe::serial::print("[UniverseOS] block registry initialization failed\\n");
+        for (;;) cpu_pause();
+    }
+    universe::serial::print("[UniverseOS] block-device registry initialized\\n");
+
     const uint32_t pci_count = universe_pci_scan();
     universe::serial::print("[UniverseOS] PCI scan complete; devices=");
     universe::serial::print_dec(pci_count);
