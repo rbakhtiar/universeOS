@@ -21,6 +21,7 @@ static void fill_pattern(uint8_t *buffer, uint32_t length, uint8_t seed) {
 }
 
 int main(void) {
+    assert(universe_block_init());
     uint32_t writable_id = 0;
     uint32_t readonly_id = 0;
     uint32_t extra_id_a = 0;
