@@ -20,6 +20,8 @@
 
 static uint8_t usable_bitmap[UNIVERSE_BITMAP_SIZE];
 static uint8_t allocated_bitmap[UNIVERSE_BITMAP_SIZE];
+/* Reservations survive later additions of overlapping usable memory ranges. */
+static uint8_t reserved_bitmap[UNIVERSE_BITMAP_SIZE];
 
 static uint64_t managed_pages = 0;
 static uint64_t free_pages = 0;
@@ -48,6 +50,7 @@ void universe_memory_init(void) {
     for (uint64_t i = 0; i < UNIVERSE_BITMAP_SIZE; ++i) {
         usable_bitmap[i] = 0;
         allocated_bitmap[i] = 0xFF;
+        reserved_bitmap[i] = 0;
     }
 
     managed_pages = 0;
@@ -89,7 +92,8 @@ void universe_memory_add_region(uint64_t address, uint64_t length) {
         return;
 
     for (uint64_t page = first_page; page < end_page; ++page) {
-        if (!bit_test(usable_bitmap, page)) {
+        if (!bit_test(usable_bitmap, page) &&
+            !bit_test(reserved_bitmap, page)) {
             bit_set(usable_bitmap, page);
             bit_clear(allocated_bitmap, page);
             ++managed_pages;
@@ -137,6 +141,7 @@ void universe_memory_reserve(uint64_t address, uint64_t length) {
         return;
 
     for (uint64_t page = first_page; page < end_page; ++page) {
+        bit_set(reserved_bitmap, page);
         if (bit_test(usable_bitmap, page)) {
             bit_clear(usable_bitmap, page);
             --managed_pages;
