@@ -7,6 +7,7 @@ UniverseOS now has an early physical page-frame allocator driven by Limine's mem
 - Manages complete 4 KiB frames whose physical addresses are below 64 GiB.
 - Only frames marked LIMINE_MEMMAP_USABLE by Limine are added.
 - Frame zero is never returned.
+- Explicitly reserved frames remain unavailable even if an overlapping usable range is added later; repeated/overlapping reservations do not corrupt allocator counters.
 - Allocations return physical addresses, not kernel virtual pointers.
 - universe_page_free accepts only aligned addresses currently allocated by this allocator.
 - The allocator rejects overflowing input ranges.
@@ -19,7 +20,7 @@ The allocator currently uses a fixed 64 GiB physical-address ceiling and static 
 
 ## Build and test
 
-Run the host-side allocator tests with `make test-memory`. The kernel build also compiles kernel/memory.c and initializes the allocator from Limine's usable memory-map entries during boot.
+Run the host-side allocator tests with `make test-memory`. The tests cover reservation-before-region ordering, repeated/overlapping reservations, overflow rejection, partial pages, allocation/free accounting, and HHDM zeroing. The kernel build also compiles kernel/memory.c and initializes the allocator from Limine's usable memory-map entries during boot.
 
 ## Early kernel heap
 
