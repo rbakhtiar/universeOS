@@ -4,8 +4,15 @@
 #include "process.h"
 #include "vmm.h"
 
+typedef struct ProcessPage {
+    uint64_t virtual_address;
+    uint64_t physical_address;
+    uint8_t mapped;
+} ProcessPage;
+
 typedef struct ProcessSlot {
     UniverseProcessInfo info;
+    ProcessPage pages[UNIVERSE_PROCESS_MAX_PAGES];
     uint8_t active;
 } ProcessSlot;
 
@@ -59,6 +66,11 @@ static void clear_slot(ProcessSlot *slot) {
         return;
     for (size_t i = 0; i < sizeof(slot->info); ++i)
         ((uint8_t *)&slot->info)[i] = 0;
+    for (uint32_t i = 0; i < UNIVERSE_PROCESS_MAX_PAGES; ++i) {
+        slot->pages[i].virtual_address = 0;
+        slot->pages[i].physical_address = 0;
+        slot->pages[i].mapped = 0;
+    }
     slot->active = 0;
 }
 
@@ -171,8 +183,117 @@ int universe_process_exit(uint32_t pid, int64_t exit_code) {
         current_pid = 0;
     }
 
+    /* Reparent live children to the kernel so they remain reapable. */
+    for (uint32_t i = 0; i < UNIVERSE_PROCESS_MAX; ++i) {
+        if (processes[i].active &&
+            processes[i].info.parent_pid == pid)
+            processes[i].info.parent_pid = 0;
+    }
+
     processes[index].info.exit_code = exit_code;
     processes[index].info.state = UNIVERSE_PROCESS_ZOMBIE;
+    return 1;
+}
+
+static int find_process_page(ProcessSlot *slot, uint64_t virtual_address) {
+    if (!slot)
+        return -1;
+    for (uint32_t i = 0; i < UNIVERSE_PROCESS_MAX_PAGES; ++i) {
+        if (slot->pages[i].physical_address != 0 &&
+            slot->pages[i].virtual_address == virtual_address)
+            return (int)i;
+    }
+    return -1;
+}
+
+int universe_process_allocate_page(uint32_t pid, uint64_t virtual_address,
+                                   uint64_t flags) {
+    if (!process_ready || !(flags & UNIVERSE_VMM_USER) ||
+        (flags & UNIVERSE_VMM_GLOBAL))
+        return 0;
+    const int index = find_slot(pid);
+    if (index < 0 ||
+        processes[index].info.state == UNIVERSE_PROCESS_ZOMBIE ||
+        find_process_page(&processes[index], virtual_address) >= 0)
+        return 0;
+
+    ProcessPage *record = 0;
+    for (uint32_t i = 0; i < UNIVERSE_PROCESS_MAX_PAGES; ++i) {
+        if (processes[index].pages[i].physical_address == 0) {
+            record = &processes[index].pages[i];
+            break;
+        }
+    }
+    if (!record)
+        return 0;
+
+    const uint64_t physical = universe_page_alloc_zero();
+    if (!physical)
+        return 0;
+    if (!universe_vmm_space_map_page(
+            processes[index].info.address_space_root,
+            virtual_address, physical, flags)) {
+        (void)universe_page_free(physical);
+        return 0;
+    }
+
+    record->virtual_address = virtual_address;
+    record->physical_address = physical;
+    record->mapped = 1;
+    return 1;
+}
+
+int universe_process_free_page(uint32_t pid, uint64_t virtual_address) {
+    if (!process_ready)
+        return 0;
+    const int index = find_slot(pid);
+    if (index < 0)
+        return 0;
+    const int page_index =
+        find_process_page(&processes[index], virtual_address);
+    if (page_index < 0)
+        return 0;
+
+    ProcessPage *record = &processes[index].pages[page_index];
+    if (record->mapped) {
+        uint64_t unmapped = 0;
+        if (!universe_vmm_space_unmap_page(
+                processes[index].info.address_space_root,
+                virtual_address, &unmapped) ||
+            unmapped != record->physical_address)
+            return 0;
+        record->mapped = 0;
+    }
+
+    if (!universe_page_free(record->physical_address))
+        return 0;
+    record->virtual_address = 0;
+    record->physical_address = 0;
+    record->mapped = 0;
+    return 1;
+}
+
+static int release_process_pages(ProcessSlot *slot) {
+    if (!slot)
+        return 0;
+    for (uint32_t i = 0; i < UNIVERSE_PROCESS_MAX_PAGES; ++i) {
+        ProcessPage *record = &slot->pages[i];
+        if (record->physical_address == 0)
+            continue;
+        if (record->mapped) {
+            uint64_t unmapped = 0;
+            if (!universe_vmm_space_unmap_page(
+                    slot->info.address_space_root,
+                    record->virtual_address, &unmapped) ||
+                unmapped != record->physical_address)
+                return 0;
+            record->mapped = 0;
+        }
+        if (!universe_page_free(record->physical_address))
+            return 0;
+        record->virtual_address = 0;
+        record->physical_address = 0;
+    }
     return 1;
 }
 
@@ -196,7 +317,11 @@ int universe_process_wait(uint32_t parent_pid, uint32_t child_pid,
     if (child_pid == current_pid)
         return -1;
 
-    const uint64_t address_space = processes[child].info.address_space_root;
+    ProcessSlot *child_slot = &processes[child];
+    if (!release_process_pages(child_slot))
+        return -1;
+
+    const uint64_t address_space = child_slot->info.address_space_root;
     if (!universe_vmm_space_destroy(address_space))
         return -1;
 
