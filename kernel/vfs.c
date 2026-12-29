@@ -244,6 +244,9 @@ int64_t universe_vfs_write(const char *path, uint64_t offset,
         length > VFS_MAX_FILE_SIZE - offset)
         return -1;
 
+    if (length == 0)
+        return 0;
+
     const uint8_t *source = (const uint8_t *)buffer;
     VfsNode *node = &nodes[index];
     uint64_t written = 0;
@@ -254,18 +257,18 @@ int64_t universe_vfs_write(const char *path, uint64_t offset,
         const uint32_t page_offset = (uint32_t)(position % VFS_PAGE_SIZE);
 
         if (page_index >= VFS_MAX_FILE_PAGES)
-            return written ? (int64_t)written : -1;
+            break;
 
         if (node->pages[page_index] == 0) {
             node->pages[page_index] = universe_page_alloc_zero();
             if (node->pages[page_index] == 0)
-                return written ? (int64_t)written : -1;
+                break;
         }
 
         uint8_t *destination =
             (uint8_t *)universe_phys_to_virt(node->pages[page_index]);
         if (!destination)
-            return written ? (int64_t)written : -1;
+            break;
 
         uint64_t chunk = VFS_PAGE_SIZE - page_offset;
         if (chunk > length - written)
@@ -277,10 +280,11 @@ int64_t universe_vfs_write(const char *path, uint64_t offset,
         written += chunk;
     }
 
-    if (offset + written > node->size)
+    /* Preserve any successfully written prefix if a later page allocation fails. */
+    if (written != 0 && offset + written > node->size)
         node->size = offset + written;
 
-    return (int64_t)written;
+    return written == 0 ? -1 : (int64_t)written;
 }
 
 int64_t universe_vfs_read(const char *path, uint64_t offset,
@@ -306,21 +310,26 @@ int64_t universe_vfs_read(const char *path, uint64_t offset,
         const uint32_t page_index = (uint32_t)(position / VFS_PAGE_SIZE);
         const uint32_t page_offset = (uint32_t)(position % VFS_PAGE_SIZE);
 
-        if (page_index >= VFS_MAX_FILE_PAGES ||
-            node->pages[page_index] == 0)
-            return copied ? (int64_t)copied : -1;
-
-        const uint8_t *source =
-            (const uint8_t *)universe_phys_to_virt(node->pages[page_index]);
-        if (!source)
+        if (page_index >= VFS_MAX_FILE_PAGES)
             return copied ? (int64_t)copied : -1;
 
         uint64_t chunk = VFS_PAGE_SIZE - page_offset;
         if (chunk > count - copied)
             chunk = count - copied;
 
-        for (uint64_t i = 0; i < chunk; ++i)
-            destination[copied + i] = source[page_offset + i];
+        if (node->pages[page_index] == 0) {
+            /* Unallocated sparse pages read as zero bytes. */
+            for (uint64_t i = 0; i < chunk; ++i)
+                destination[copied + i] = 0;
+        } else {
+            const uint8_t *source =
+                (const uint8_t *)universe_phys_to_virt(node->pages[page_index]);
+            if (!source)
+                return copied ? (int64_t)copied : -1;
+
+            for (uint64_t i = 0; i < chunk; ++i)
+                destination[copied + i] = source[page_offset + i];
+        }
 
         copied += chunk;
     }
@@ -334,6 +343,47 @@ int universe_vfs_get_size(const char *path, uint64_t *size_out) {
         return 0;
 
     *size_out = nodes[index].size;
+    return 1;
+}
+
+
+int universe_vfs_truncate(const char *path, uint64_t new_size) {
+    const int index = resolve_path(path);
+    if (index < 0 || nodes[index].type != VFS_NODE_FILE ||
+        new_size > VFS_MAX_FILE_SIZE)
+        return 0;
+
+    VfsNode *node = &nodes[index];
+    const uint64_t retained_pages =
+        (new_size + VFS_PAGE_SIZE - 1ULL) / VFS_PAGE_SIZE;
+
+    /*
+     * Zero the tail of the last retained page before changing size. This
+     * prevents old bytes reappearing if the file is later extended.
+     */
+    const uint64_t tail_offset = new_size % VFS_PAGE_SIZE;
+    if (tail_offset != 0 && retained_pages != 0) {
+        const uint32_t last_page = (uint32_t)(retained_pages - 1ULL);
+        if (node->pages[last_page] != 0) {
+            uint8_t *page =
+                (uint8_t *)universe_phys_to_virt(node->pages[last_page]);
+            if (!page)
+                return 0;
+
+            for (uint64_t i = tail_offset; i < VFS_PAGE_SIZE; ++i)
+                page[i] = 0;
+        }
+    }
+
+    for (uint64_t i = retained_pages; i < VFS_MAX_FILE_PAGES; ++i) {
+        if (node->pages[i] != 0) {
+            if (!universe_page_free(node->pages[i]))
+                return 0;
+            node->pages[i] = 0;
+        }
+    }
+
+    node->size = new_size;
     return 1;
 }
 

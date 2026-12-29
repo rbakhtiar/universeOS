@@ -806,6 +806,11 @@ namespace Desktop {
 
             size_t data_length = 0;
             while (data[data_length]) ++data_length;
+            if (!universe_vfs_truncate(path, 0)) {
+                set_status("WRITE: TRUNCATE FAILED");
+                return;
+            }
+
             const int64_t written =
                 universe_vfs_write(path, 0, data, data_length);
             set_status(written == static_cast<int64_t>(data_length) ?

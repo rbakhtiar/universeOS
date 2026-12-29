@@ -56,3 +56,6 @@ The graphical terminal executes `help`, `uname`, `meminfo`, `uptime`, `devices`,
 ## Early-kernel SIMD policy
 
 Kernel C and C++ objects are currently compiled with MMX/SSE/SSE2/AVX code generation disabled. This is intentional: the early kernel does not yet configure FPU/SIMD control state or save/restore extended register state across exceptions, timer interrupts, and cooperative task switches. Enabling compiler-generated SIMD before those mechanisms exist can cause #UD faults or corrupt interrupted/task state. Re-enable SIMD only alongside CPU feature checks, CR0/CR4/XCR0 setup, FPU ownership policy, and XSAVE/FXSAVE state management in the interrupt and task context paths.
+
+
+The RAM filesystem now also supports truncation and sparse files. Unallocated holes read as zeroes; shrinking a file releases pages beyond the new end and zeroes the retained page tail so old data cannot reappear after a later extension. Writes report a successfully written prefix if a later page allocation fails. The built-in shell's `write` command truncates an existing file before replacing its contents.
