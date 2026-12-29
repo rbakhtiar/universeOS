@@ -124,10 +124,12 @@ static void build_valid_disk(void) {
 }
 
 int main(void) {
+    assert(universe_block_init());
     const UniverseBlockDeviceOps operations = {
         .read = mock_read,
         .write = 0,
-        .flush = 0
+        .flush = 0,
+        .flags = UNIVERSE_BLOCK_FLAG_READ_ONLY
     };
     uint32_t device_id = 0;
     assert(universe_block_register("gpt-test", DISK_SECTOR_SIZE,
