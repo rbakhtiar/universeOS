@@ -244,6 +244,11 @@ test-task: | $(BUILD)
 		kernel/task.c tests/task_test.c -o $(BUILD)/task-tests
 	$(BUILD)/task-tests
 
+test-task: | $(BUILD)
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DUNIVERSE_TASK_TEST -Ikernel \
+		kernel/task.c tests/task_test.c -o $(BUILD)/task-tests
+	$(BUILD)/task-tests
+
 test-module-catalog: | $(BUILD)
 	python3 scripts/verify-module-tree.py
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel/modules \
