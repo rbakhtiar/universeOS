@@ -10,13 +10,15 @@ a later allocation or translation step fails. The caller retains ownership of
 the mapped data frame.
 
 The page-protection API changes permissions on an existing 4 KiB leaf without
-changing its physical frame. It invalidates the matching TLB entry. Parent
-entries may remain permissive because another leaf in the same subtree may
-require broader permissions; access remains constrained by the leaf entry.
+changing its physical frame. It invalidates the matching TLB entry. When a
+mapping is promoted to user-accessible, the manager also sets the required U/S
+bits in every ancestor entry; the leaf still controls access to that mapping.
 
-Unmapping removes the leaf and optionally returns its physical frame. It does
-not free that data frame or reclaim empty page-table levels yet; ownership and
-reclamation remain explicit responsibilities at this stage.
+Unmapping removes the leaf and optionally returns its physical frame. The
+manager invalidates the TLB entry and reclaims empty page-table levels from the
+bottom up. It returns those table frames to the physical allocator when they
+are allocator-owned. It never frees the mapped data frame; ownership remains
+with the caller.
 
 Host-side tests use a simulated CR3 value and a test HHDM backing region. They
 cover mapping, offset translation, duplicate mappings, permission changes,
