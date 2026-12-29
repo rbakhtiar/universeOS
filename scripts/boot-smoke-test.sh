@@ -93,7 +93,7 @@ if ! grep -Fq "[UniverseOS] shell ready" "$LOG"; then
     exit 1
 fi
 
-if ! grep -Fq "[UniverseOS] timer IRQ online" "$LOG"; then
+if ! grep -Fq "[UniverseOS] timer IRQ online; callback verified" "$LOG"; then
     echo "UniverseOS PIT timer IRQ did not fire." >&2
     cat "$LOG" >&2
     exit 1

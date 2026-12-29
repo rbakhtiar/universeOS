@@ -1361,7 +1361,7 @@ extern "C" void kernel_main() {
         cpu_wait_for_interrupt();
 
     universe_device_set_state("pit0", UNIVERSE_DEVICE_ONLINE);
-    universe::serial::print("[UniverseOS] timer IRQ and registered callback online; ticks=");
+    universe::serial::print("[UniverseOS] timer IRQ online; callback verified; ticks=");
     universe::serial::print_dec(universe::interrupts::timer_ticks());
     universe::serial::print("\n");
 
