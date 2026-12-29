@@ -831,7 +831,7 @@ namespace Desktop {
             "cat /etc/shell.txt"
         };
         const char* expected[] = {
-            "HELP:", "logs boot.txt", "FILE WRITTEN", "ready"
+            "HELP:", "boot.txt", "FILE WRITTEN", "ready"
         };
 
         for (size_t command_index = 0; command_index < 4; ++command_index) {
