@@ -16,10 +16,10 @@ for tool in "${REQUIRED[@]}"; do
     }
 done
 
-echo "[1/20] Installing the freestanding Rust target..."
+echo "[1/21] Installing the freestanding Rust target..."
 rustup target add x86_64-unknown-none
 
-echo "[2/20] Preparing Limine..."
+echo "[2/21] Preparing Limine..."
 if [[ ! -x limine-binary/limine ||
       ! -f limine-binary/limine-bios.sys ||
       ! -f limine-binary/limine-bios-cd.bin ||
@@ -31,52 +31,55 @@ if [[ ! -x limine-binary/limine ||
     make -C limine-binary
 fi
 
-echo "[3/20] Running memory-manager tests..."
+echo "[3/21] Running memory-manager tests..."
 make test-memory
 
-echo "[4/20] Running virtual-memory manager tests..."
+echo "[4/21] Running virtual-memory manager tests..."
 make test-vmm
 
-echo "[5/20] Running process lifecycle tests..."
+echo "[5/21] Running process lifecycle tests..."
 make test-process
 
-echo "[6/20] Running kernel-heap tests..."
+echo "[6/21] Running kernel-heap tests..."
 make test-heap
 
-echo "[7/20] Running virtual-filesystem tests..."
+echo "[7/21] Running virtual-filesystem tests..."
 make test-vfs
 
-echo "[8/20] Running device-registry tests..."
+echo "[8/21] Running device-registry tests..."
 make test-device
 
-echo "[9/20] Running PCI enumeration tests..."
+echo "[9/21] Running PCI enumeration tests..."
 make test-pci
 
-echo "[10/20] Running block-device layer tests..."
+echo "[10/21] Running block-device layer tests..."
 make test-block
 
-echo "[11/20] Running GPT partition-table tests..."
+echo "[11/21] Running legacy ATA PIO driver tests..."
+make test-ata
+
+echo "[12/21] Running GPT partition-table tests..."
 make test-gpt
 
-echo "[12/20] Running RAM-disk driver tests..."
+echo "[13/21] Running RAM-disk driver tests..."
 make test-ramdisk
 
-echo "[13/20] Running read-only FAT32 filesystem tests..."
+echo "[14/21] Running read-only FAT32 filesystem tests..."
 make test-fat32
 
-echo "[14/20] Running interrupt-controller tests..."
+echo "[15/21] Running interrupt-controller tests..."
 make test-interrupts
 
-echo "[15/20] Running cooperative task scheduler tests..."
+echo "[16/21] Running cooperative task scheduler tests..."
 make test-task
 
-echo "[16/20] Verifying 100-module catalogue..."
+echo "[17/21] Verifying 100-module catalogue..."
 make test-module-catalog
 
-echo "[17/20] Testing module dependency runtime..."
+echo "[18/21] Testing module dependency runtime..."
 make test-module-runtime
 
-echo "[18/20] Building bootable ISO..."
+echo "[19/21] Building bootable ISO..."
 make clean
 make all
 
@@ -86,11 +89,11 @@ if [[ ! -s "$ISO" ]]; then
     exit 1
 fi
 
-echo "[19/20] Preparing release artifact..."
+echo "[20/21] Preparing release artifact..."
 mkdir -p dist
 cp "$ISO" dist/UniverseOS.iso
 
-echo "[20/20] Generating and verifying release metadata..."
+echo "[21/21] Generating and verifying release metadata..."
 ruby tools/release/manifest.rb dist/UniverseOS.iso
 ruby tools/release/verify.rb
 
