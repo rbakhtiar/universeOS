@@ -49,6 +49,8 @@ PS2_OBJ := $(BUILD)/ps2.o
 DEVICE_OBJ := $(BUILD)/device.o
 PCI_OBJ := $(BUILD)/pci.o
 BLOCK_OBJ := $(BUILD)/block.o
+GPT_SRC := kernel/gpt.c
+GPT_OBJ := $(BUILD)/gpt.o
 INTERRUPTS_OBJ := $(BUILD)/interrupts.o
 SERIAL_OBJ := $(BUILD)/serial.o
 
@@ -111,7 +113,7 @@ LDFLAGS := \
 	-Wl,-z,max-page-size=0x1000 \
 	-Wl,-T,kernel/linker.ld
 
-.PHONY: all clean iso check test test-memory test-heap test-vmm test-vfs test-device test-pci test-interrupts test-task test-block test-module-catalog test-module-runtime
+.PHONY: all clean iso check test test-memory test-heap test-vmm test-vfs test-device test-pci test-interrupts test-task test-block test-gpt test-module-catalog test-module-runtime
 
 all: $(ISO)
 
@@ -163,6 +165,9 @@ $(PCI_OBJ): $(PCI_SRC) kernel/pci.h | $(BUILD)
 $(BLOCK_OBJ): $(BLOCK_SRC) kernel/block.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $(BLOCK_SRC) -o $(BLOCK_OBJ)
 
+$(GPT_OBJ): $(GPT_SRC) kernel/gpt.h kernel/block.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $(GPT_SRC) -o $(GPT_OBJ)
+
 $(INTERRUPTS_OBJ): $(INTERRUPTS_SRC) kernel/include/kernel/interrupts.hpp kernel/include/kernel/serial.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(INTERRUPTS_SRC) -o $(INTERRUPTS_OBJ)
 
@@ -187,7 +192,7 @@ $(RUST_OBJ): $(RUST_SRC) | $(BUILD)
 		$(RUST_SRC) \
 		-o $(RUST_OBJ)
 
-$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MODULE_CATALOG_OBJ) $(MODULE_OBJ) $(MODULE_CODE_OBJ) $(MEMORY_OBJ) $(HEAP_OBJ) $(VMM_OBJ) $(TASK_OBJ) $(VFS_OBJ) $(PS2_OBJ) $(DEVICE_OBJ) $(PCI_OBJ) $(BLOCK_OBJ) $(INTERRUPTS_OBJ) $(SERIAL_OBJ)
+$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MODULE_CATALOG_OBJ) $(MODULE_OBJ) $(MODULE_CODE_OBJ) $(MEMORY_OBJ) $(HEAP_OBJ) $(VMM_OBJ) $(TASK_OBJ) $(VFS_OBJ) $(PS2_OBJ) $(DEVICE_OBJ) $(PCI_OBJ) $(BLOCK_OBJ) $(GPT_OBJ) $(INTERRUPTS_OBJ) $(SERIAL_OBJ)
 	$(CXX) $(LDFLAGS) \
 		$(CPP_OBJ) \
 		$(ASM_OBJ) \
@@ -204,6 +209,7 @@ $(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MODULE_CATALOG_OBJ) $(MODULE_OBJ)
 		$(DEVICE_OBJ) \
 		$(PCI_OBJ) \
 		$(BLOCK_OBJ) \
+		$(GPT_OBJ) \
 		$(INTERRUPTS_OBJ) \
 		$(SERIAL_OBJ) \
 		-lgcc \
@@ -255,6 +261,11 @@ test-block: | $(BUILD)
 		kernel/block.c tests/block_test.c -o $(BUILD)/block-tests
 	$(BUILD)/block-tests
 
+test-gpt: | $(BUILD)
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel \
+		kernel/block.c kernel/gpt.c tests/gpt_test.c -o $(BUILD)/gpt-tests
+	$(BUILD)/gpt-tests
+
 test-module-catalog: | $(BUILD)
 	python3 scripts/verify-module-tree.py
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel/modules \
@@ -270,7 +281,7 @@ test-module-runtime: | $(BUILD)
 		tests/module_runtime_test.c -o $(BUILD)/module-runtime-tests
 	$(BUILD)/module-runtime-tests
 
-test: test-memory test-heap test-vmm test-vfs test-device test-pci test-interrupts test-task test-block test-module-catalog test-module-runtime
+test: test-memory test-heap test-vmm test-vfs test-device test-pci test-interrupts test-task test-block test-gpt test-module-catalog test-module-runtime
 
 check: $(KERNEL)
 	@test -f boot/limine.conf || \
