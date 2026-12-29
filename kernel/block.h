@@ -22,6 +22,7 @@ typedef struct UniverseBlockDeviceInfo {
     char name[UNIVERSE_BLOCK_NAME_MAX + 1U];
     uint32_t sector_size;
     uint64_t sector_count;
+    uint8_t read_only;
 } UniverseBlockDeviceInfo;
 
 /*
