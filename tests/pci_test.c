@@ -75,22 +75,6 @@ int main(void) {
     assert(!universe_pci_get_bar(3, 0, &bar));
     assert(!universe_pci_get_bar(0, 0, 0));
 
-    UniversePciBar bar = {0};
-    assert(universe_pci_get_bar(0, 0, &bar));
-    assert(bar.base_address == 0xD0000000ULL);
-    assert(bar.is_io == 0 && bar.is_64bit == 0 && bar.prefetchable == 0);
-
-    assert(universe_pci_get_bar(0, 1, &bar));
-    assert(bar.base_address == 0x0000C000ULL);
-    assert(bar.is_io == 1 && bar.is_64bit == 0);
-
-    assert(universe_pci_get_bar(0, 2, &bar));
-    assert(bar.base_address == 0x00000001D0000000ULL);
-    assert(bar.is_io == 0 && bar.is_64bit == 1 && bar.prefetchable == 1);
-    assert(!universe_pci_get_bar(0, 3, &bar)); /* Upper half of the 64-bit BAR. */
-    assert(!universe_pci_get_bar(0, 6, &bar));
-    assert(!universe_pci_get_bar(3, 0, &bar));
-    assert(!universe_pci_get_bar(0, 0, 0));
     assert(universe_pci_get(1, &device));
     assert(device.device==1 && device.function==1);
     assert(device.vendor_id==0xABCD && device.device_id==0x0102);
