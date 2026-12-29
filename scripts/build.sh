@@ -16,10 +16,10 @@ for tool in "${REQUIRED[@]}"; do
     }
 done
 
-echo "[1/6] Installing the freestanding Rust target..."
+echo "[1/7] Installing the freestanding Rust target..."
 rustup target add x86_64-unknown-none
 
-echo "[2/6] Preparing Limine..."
+echo "[2/7] Preparing Limine..."
 if [[ ! -x limine-binary/limine ||
       ! -f limine-binary/limine-bios.sys ||
       ! -f limine-binary/limine-bios-cd.bin ||

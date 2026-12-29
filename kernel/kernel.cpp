@@ -850,7 +850,7 @@ extern "C" void kernel_main() {
     }
 
     universe_heap_init();
-    universe::serial::print("[UniverseOS] kernel heap online\\n");
+    universe::serial::print("[UniverseOS] kernel heap online\n");
 
     universe::serial::print("[UniverseOS] physical memory manager online; managed pages=");
     universe::serial::print_dec(universe_memory_total_pages());
@@ -859,7 +859,7 @@ extern "C" void kernel_main() {
     universe::serial::print("\n");
 
     Desktop::initialize();
-    Desktop::set_status("PHYSICAL MEMORY ONLINE");
+    Desktop::set_status("KERNEL HEAP ONLINE");
     Mouse::initialize_position();
 
     PS2::initialize_mouse();

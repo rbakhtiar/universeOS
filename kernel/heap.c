@@ -50,9 +50,7 @@ void universe_heap_init(void) {
     if (heap_ready)
         return;
 
-    for (uint32_t i = 0; i < UNIVERSE_HEAP_CLASS_COUNT; ++i)
-        slab_lists[i] = 0;
-
+    /* slab_lists is zero-initialized in the kernel's .bss segment. */
     heap_ready = universe_memory_total_pages() != 0;
 }
 
@@ -169,7 +167,10 @@ int universe_kfree(void *pointer) {
     UniverseSlabPage *page = (UniverseSlabPage *)(address & page_mask);
 
     if (page->magic != UNIVERSE_HEAP_MAGIC ||
-        page->class_index >= UNIVERSE_HEAP_CLASS_COUNT)
+        page->class_index >= UNIVERSE_HEAP_CLASS_COUNT ||
+        page->block_size != block_sizes[page->class_index] ||
+        page->total_slots == 0 ||
+        page->total_slots > UNIVERSE_HEAP_MAX_BLOCKS)
         return 0;
 
     const uintptr_t data_start =
