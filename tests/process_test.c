@@ -58,7 +58,8 @@ static void test_process_lifecycle(void) {
     const uint64_t worker_va = 0x0000000020000000ULL;
     const uint64_t cleanup_va = 0x0000000020001000ULL;
     assert(universe_process_allocate_page(
-        worker_pid, worker_va, UNIVERSE_VMM_USER | UNIVERSE_VMM_WRITE));
+        worker_pid, worker_va, UNIVERSE_VMM_USER | UNIVERSE_VMM_WRITE |
+        UNIVERSE_VMM_NO_EXECUTE));
     uint64_t worker_pa = 0;
     assert(universe_vmm_space_translate(worker_root, worker_va, &worker_pa));
     uint8_t *worker_memory = (uint8_t *)universe_phys_to_virt(worker_pa);
@@ -72,7 +73,8 @@ static void test_process_lifecycle(void) {
 
     /* Leave one owned frame mapped; wait() must release it during reaping. */
     assert(universe_process_allocate_page(
-        worker_pid, cleanup_va, UNIVERSE_VMM_USER | UNIVERSE_VMM_WRITE));
+        worker_pid, cleanup_va, UNIVERSE_VMM_USER | UNIVERSE_VMM_WRITE |
+        UNIVERSE_VMM_NO_EXECUTE));
     assert(universe_process_activate(worker_pid));
     assert(universe_process_current_pid() == worker_pid);
     assert(universe_process_exit(worker_pid, 0x1234));
