@@ -1211,6 +1211,30 @@ extern "C" void kernel_main() {
         }
     }
 
+    /*
+     * Reuse every task slot after completion. This exercises reaping from the
+     * real kernel stack and catches stale/unfinished task records at boot.
+     */
+    for (uint32_t i = 0; i < 8; ++i) {
+        if (!universe_task_create(scheduler_task_a, nullptr)) {
+            universe::serial::print("[UniverseOS] scheduler slot reuse failed\n");
+            for (;;) cpu_pause();
+        }
+    }
+
+    if (universe_task_create(scheduler_task_a, nullptr)) {
+        universe::serial::print("[UniverseOS] scheduler capacity check failed\n");
+        for (;;) cpu_pause();
+    }
+
+    universe_task_run_until_idle();
+
+    if (scheduler_task_a_runs != 36 || scheduler_task_b_runs != 4 ||
+        universe_task_current_id() != 0) {
+        universe::serial::print("[UniverseOS] scheduler reuse self-test failed\n");
+        for (;;) cpu_pause();
+    }
+
     universe::serial::print("[UniverseOS] cooperative scheduler online\n");
 
     static const char vfs_message[] = "UniverseOS RAM filesystem is operational.";
