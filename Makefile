@@ -26,6 +26,7 @@ VMM_SRC := kernel/vmm.c
 TASK_SRC := kernel/task.c
 VFS_SRC := kernel/vfs.c
 PS2_SRC := kernel/drivers/ps2.c
+DEVICE_SRC := kernel/device.c
 INTERRUPTS_SRC := kernel/interrupts.cpp
 SERIAL_SRC := kernel/src/serial.cpp
 
@@ -38,6 +39,7 @@ VMM_OBJ := $(BUILD)/vmm.o
 TASK_OBJ := $(BUILD)/task.o
 VFS_OBJ := $(BUILD)/vfs.o
 PS2_OBJ := $(BUILD)/ps2.o
+DEVICE_OBJ := $(BUILD)/device.o
 INTERRUPTS_OBJ := $(BUILD)/interrupts.o
 SERIAL_OBJ := $(BUILD)/serial.o
 
@@ -92,7 +94,7 @@ LDFLAGS := \
 	-Wl,-z,max-page-size=0x1000 \
 	-Wl,-T,kernel/linker.ld
 
-.PHONY: all clean iso check test-memory test-heap test-vfs
+.PHONY: all clean iso check test-memory test-heap test-vfs test-device
 
 all: $(ISO)
 
@@ -114,7 +116,7 @@ $(LIMINE_HEADER): | $(INCLUDE)
 		-o "$@"; \
 	fi
 
-$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/memory.h kernel/heap.h kernel/vmm.h kernel/task.h kernel/vfs.h kernel/drivers/ps2.h kernel/include/kernel/interrupts.hpp kernel/include/kernel/serial.hpp $(LIMINE_HEADER) | $(BUILD)
+$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/memory.h kernel/heap.h kernel/vmm.h kernel/task.h kernel/vfs.h kernel/drivers/ps2.h kernel/device.h kernel/include/kernel/interrupts.hpp kernel/include/kernel/serial.hpp $(LIMINE_HEADER) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(CPP_SRC) -o $(CPP_OBJ)
 
 $(MEMORY_OBJ): $(MEMORY_SRC) kernel/memory.h | $(BUILD)
@@ -135,6 +137,9 @@ $(VFS_OBJ): $(VFS_SRC) kernel/vfs.h kernel/memory.h | $(BUILD)
 $(PS2_OBJ): $(PS2_SRC) kernel/drivers/ps2.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $(PS2_SRC) -o $(PS2_OBJ)
 
+$(DEVICE_OBJ): $(DEVICE_SRC) kernel/device.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $(DEVICE_SRC) -o $(DEVICE_OBJ)
+
 $(INTERRUPTS_OBJ): $(INTERRUPTS_SRC) kernel/include/kernel/interrupts.hpp kernel/include/kernel/serial.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(INTERRUPTS_SRC) -o $(INTERRUPTS_OBJ)
 
@@ -151,7 +156,7 @@ $(RUST_OBJ): $(RUST_SRC) | $(BUILD)
 		$(RUST_SRC) \
 		-o $(RUST_OBJ)
 
-$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MEMORY_OBJ) $(HEAP_OBJ) $(VMM_OBJ) $(TASK_OBJ) $(VFS_OBJ) $(PS2_OBJ) $(INTERRUPTS_OBJ) $(SERIAL_OBJ)
+$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MEMORY_OBJ) $(HEAP_OBJ) $(VMM_OBJ) $(TASK_OBJ) $(VFS_OBJ) $(PS2_OBJ) $(DEVICE_OBJ) $(INTERRUPTS_OBJ) $(SERIAL_OBJ)
 	$(CXX) $(LDFLAGS) \
 		$(CPP_OBJ) \
 		$(ASM_OBJ) \
@@ -162,6 +167,7 @@ $(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MEMORY_OBJ) $(HEAP_OBJ) $(VMM_OBJ
 		$(TASK_OBJ) \
 		$(VFS_OBJ) \
 		$(PS2_OBJ) \
+		$(DEVICE_OBJ) \
 		$(INTERRUPTS_OBJ) \
 		$(SERIAL_OBJ) \
 		-lgcc \
@@ -181,6 +187,11 @@ test-vfs: | $(BUILD)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel \
 		kernel/memory.c kernel/vfs.c tests/vfs_test.c -o $(BUILD)/vfs-tests
 	$(BUILD)/vfs-tests
+
+test-device: | $(BUILD)
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel \
+		kernel/device.c tests/device_test.c -o $(BUILD)/device-tests
+	$(BUILD)/device-tests
 
 check: $(KERNEL)
 	@test -f boot/limine.conf || \

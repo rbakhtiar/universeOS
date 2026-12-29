@@ -68,6 +68,12 @@ if ! grep -Fq "[UniverseOS] virtual memory manager online" "$LOG"; then
     exit 1
 fi
 
+if ! grep -Fq "[UniverseOS] device registry online" "$LOG"; then
+    echo "UniverseOS device registry did not initialize." >&2
+    cat "$LOG" >&2
+    exit 1
+fi
+
 
 if ! grep -Fq "[UniverseOS] cooperative scheduler online" "$LOG"; then
     echo "UniverseOS cooperative scheduler self-test did not pass." >&2

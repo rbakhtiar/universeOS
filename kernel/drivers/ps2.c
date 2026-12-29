@@ -66,3 +66,11 @@ int universe_ps2_poll(uint8_t *source_out, uint8_t *value_out) {
     *source_out = (status & 0x20) ? 1 : 0;
     return 1;
 }
+
+int universe_ps2_read_event(void *context, void *buffer, size_t size) {
+    (void)context;
+    if (!buffer || size < sizeof(UniversePs2Event))
+        return 0;
+    UniversePs2Event *event = (UniversePs2Event *)buffer;
+    return universe_ps2_poll(&event->source, &event->value);
+}

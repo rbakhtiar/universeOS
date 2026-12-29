@@ -8,6 +8,7 @@
 #include "task.h"
 #include "vfs.h"
 #include "drivers/ps2.h"
+#include "device.h"
 #include "kernel/interrupts.hpp"
 #include "kernel/serial.hpp"
 
@@ -692,28 +693,58 @@ namespace Desktop {
     }
 }
 
+// ---------------- DEVICE REGISTRY ADAPTERS ----------------
+
+static int serial_device_write(void*, const void* buffer, size_t size) {
+    if (!buffer && size != 0) return 0;
+    const char* bytes = static_cast<const char*>(buffer);
+    for (size_t i = 0; i < size; ++i) universe::serial::write(bytes[i]);
+    return 1;
+}
+
+static int timer_device_read(void*, void* buffer, size_t size) {
+    if (!buffer || size < sizeof(uint64_t)) return 0;
+    *static_cast<uint64_t*>(buffer) = universe::interrupts::timer_ticks();
+    return 1;
+}
+
+static int ps2_device_read(void* context, void* buffer, size_t size) {
+    return universe_ps2_read_event(context, buffer, size);
+}
+
+static bool initialize_device_registry() {
+    universe_device_registry_init();
+    if (!universe_device_register("serial0", UNIVERSE_DEVICE_CONSOLE,
+            UNIVERSE_DEVICE_ONLINE, nullptr, nullptr,
+            serial_device_write, nullptr)) return false;
+    if (!universe_device_register("framebuffer0", UNIVERSE_DEVICE_DISPLAY,
+            UNIVERSE_DEVICE_ONLINE, nullptr, nullptr, nullptr, nullptr)) return false;
+    if (!universe_device_register("pit0", UNIVERSE_DEVICE_TIMER,
+            UNIVERSE_DEVICE_OFFLINE, nullptr, timer_device_read, nullptr, nullptr)) return false;
+    if (!universe_device_register("ps2-controller", UNIVERSE_DEVICE_INPUT,
+            UNIVERSE_DEVICE_DEGRADED, nullptr, ps2_device_read, nullptr, nullptr)) return false;
+    return true;
+}
+
 // ---------------- INPUT POLLING ----------------
 
 static bool poll_input() {
     bool changed = false;
-    uint8_t source = 0;
-    uint8_t value = 0;
-
-    while (universe_ps2_poll(&source, &value)) {
-        if (source) {
-            if (Mouse::process(value)) {
+    UniversePs2Event event = {};
+    while (universe_device_read("ps2-controller", &event, sizeof(event))) {
+        if (event.source) {
+            if (Mouse::process(event.value)) {
                 Desktop::mouse_event();
                 changed = true;
             }
         } else {
-            char c = Keyboard::process(value);
+            char c = Keyboard::process(event.value);
             if (c) {
                 Desktop::keyboard_event(c);
                 changed = true;
             }
         }
     }
-
     return changed;
 }
 
@@ -930,14 +961,25 @@ extern "C" void kernel_main() {
     universe::serial::print_dec(universe_memory_free_pages());
     universe::serial::print("\n");
 
+    if (!initialize_device_registry()) {
+        universe::serial::print("[UniverseOS] device registry initialization failed\n");
+        for (;;) cpu_pause();
+    }
+    universe::serial::print("[UniverseOS] device registry online; devices=");
+    universe::serial::print_dec(universe_device_count());
+    universe::serial::print("\n");
+
     Desktop::initialize();
     Desktop::set_status("KERNEL HEAP ONLINE");
     Mouse::initialize_position();
 
-    if (universe_ps2_initialize_mouse())
+    if (universe_ps2_initialize_mouse()) {
+        universe_device_set_state("ps2-controller", UNIVERSE_DEVICE_ONLINE);
         universe::serial::print("[UniverseOS] PS/2 mouse driver ready\n");
-    else
+    } else {
+        universe_device_set_state("ps2-controller", UNIVERSE_DEVICE_DEGRADED);
         universe::serial::print("[UniverseOS] PS/2 mouse unavailable; keyboard polling remains active\n");
+    }
 
     // Draw the desktop once.
     Desktop::render();
@@ -953,6 +995,7 @@ extern "C" void kernel_main() {
     while (universe::interrupts::timer_ticks() < 3)
         asm volatile("hlt" ::: "memory");
 
+    universe_device_set_state("pit0", UNIVERSE_DEVICE_ONLINE);
     universe::serial::print("[UniverseOS] timer IRQ online; ticks=");
     universe::serial::print_dec(universe::interrupts::timer_ticks());
     universe::serial::print("\n");

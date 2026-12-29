@@ -44,3 +44,7 @@ UniverseOS now includes a bounded RAM filesystem with a root directory, nested d
 ## PS/2 input driver module
 
 The legacy PS/2 controller code is separated from the desktop into `kernel/drivers/ps2.c`. The driver owns controller I/O, bounded wait loops, mouse initialization/acknowledgement, and keyboard-versus-auxiliary byte routing. The desktop retains keyboard scan-code translation and mouse packet interpretation, but polls through the driver API rather than directly issuing port I/O. This remains a polling driver; keyboard and mouse IRQ handlers, USB HID, hot-plug, and a general device/bus manager remain future work.
+
+## Generic device registry
+
+The kernel includes a bounded 32-entry device registry with named devices, type/state metadata, and optional read/write/control callbacks. Registration rejects duplicate or overlong names, and operations are dispatched only for online or degraded devices. The boot path registers `serial0`, `framebuffer0`, `pit0`, and `ps2-controller`; desktop input is obtained through the registry rather than calling the PS/2 driver directly. This is an initial single-core registry, not PCI enumeration, bus discovery, hot-plug, DMA management, or a complete device model.
