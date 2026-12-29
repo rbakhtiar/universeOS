@@ -62,6 +62,18 @@ static int find_device(uint32_t device_id) {
     return -1;
 }
 
+static uint32_t allocate_device_id(void) {
+    /* At most eight IDs are live, so nine candidates guarantee a free ID. */
+    for (uint32_t attempt = 0; attempt <= UNIVERSE_BLOCK_MAX_DEVICES; ++attempt) {
+        const uint32_t candidate = next_device_id++;
+        if (next_device_id == 0)
+            next_device_id = 1;
+        if (candidate != 0 && find_device(candidate) < 0)
+            return candidate;
+    }
+    return 0;
+}
+
 int universe_block_register(const char *name, uint32_t sector_size,
                             uint64_t sector_count,
                             const UniverseBlockDeviceOps *operations,
@@ -87,14 +99,9 @@ int universe_block_register(const char *name, uint32_t sector_size,
     if (free_slot < 0)
         return 0;
 
-    uint32_t id = next_device_id++;
-    if (id == 0) {
-        id = next_device_id++;
-        if (id == 0)
-            return 0;
-    }
-    if (next_device_id == 0)
-        next_device_id = 1;
+    const uint32_t id = allocate_device_id();
+    if (id == 0)
+        return 0;
 
     UniverseBlockSlot *slot = &devices[free_slot];
     const size_t length = text_length(name);
@@ -196,3 +203,9 @@ int universe_block_flush(uint32_t device_id) {
         ? slot->operations.flush(slot->context) != 0
         : 1;
 }
+
+#ifdef UNIVERSE_BLOCK_TEST
+void universe_block_test_set_next_id(uint32_t id) {
+    next_device_id = id == 0 ? 1U : id;
+}
+#endif
