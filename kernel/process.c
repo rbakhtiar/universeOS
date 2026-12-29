@@ -2,6 +2,7 @@
 #include <stddef.h>
 
 #include "process.h"
+#include "memory.h"
 #include "vmm.h"
 
 typedef struct ProcessPage {
