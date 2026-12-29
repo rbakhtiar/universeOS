@@ -168,3 +168,102 @@ isr_stub_table:
     dq isr29
     dq isr30
     dq isr31
+
+
+; ---------------------------------------------------------------------------
+; Legacy PIC hardware IRQ entry points (vectors 32-47).
+; Each entry pushes a synthetic error code and its vector number.
+; ---------------------------------------------------------------------------
+
+EXTERN universe_irq_dispatch
+
+%macro IRQ_STUB 1
+GLOBAL irq%1
+irq%1:
+    push qword 0
+    push qword (32 + %1)
+    jmp irq_common
+%endmacro
+
+IRQ_STUB 0
+IRQ_STUB 1
+IRQ_STUB 2
+IRQ_STUB 3
+IRQ_STUB 4
+IRQ_STUB 5
+IRQ_STUB 6
+IRQ_STUB 7
+IRQ_STUB 8
+IRQ_STUB 9
+IRQ_STUB 10
+IRQ_STUB 11
+IRQ_STUB 12
+IRQ_STUB 13
+IRQ_STUB 14
+IRQ_STUB 15
+
+irq_common:
+    cld
+
+    push rax
+    push rbx
+    push rcx
+    push rdx
+    push rbp
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    push r12
+    push r13
+    push r14
+    push r15
+
+    mov rdi, rsp
+    and rsp, -16
+    sub rsp, 16
+    mov [rsp + 8], rdi
+    call universe_irq_dispatch
+    mov rsp, [rsp + 8]
+
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rbp
+    pop rdx
+    pop rcx
+    pop rbx
+    pop rax
+
+    add rsp, 16
+    iretq
+
+SECTION .rodata
+ALIGN 8
+GLOBAL irq_stub_table
+irq_stub_table:
+    dq irq0
+    dq irq1
+    dq irq2
+    dq irq3
+    dq irq4
+    dq irq5
+    dq irq6
+    dq irq7
+    dq irq8
+    dq irq9
+    dq irq10
+    dq irq11
+    dq irq12
+    dq irq13
+    dq irq14
+    dq irq15

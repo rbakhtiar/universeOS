@@ -28,3 +28,7 @@ UniverseOS now includes a single-core slab heap for small kernel allocations. It
 ## Early virtual-memory manager
 
 The x86-64 VMM now walks the active four-level page-table root from CR3 using Limine's HHDM. It can create intermediate tables for 4 KiB mappings, map and unmap pages, and translate virtual addresses, including existing 2 MiB and 1 GiB huge-page mappings. Mapping flags currently cover writable, user, write-through, cache-disable and global. New page-table pages are allocated zeroed. The current API is single-core and does not reclaim empty intermediate page tables; it is not yet a complete process address-space or demand-paging system. A QEMU boot self-test maps a page at a free canonical virtual address, writes/reads it, checks translation, unmaps it, and frees its data page.
+
+## Legacy PIC and PIT timer interrupts
+
+The IDT includes the 16 remapped legacy PIC vectors (32-47). The 8259 PIC is remapped to avoid CPU exception vectors and all IRQs remain masked until enabled. The kernel can program PIT channel 0 at 100 Hz and enable only IRQ0. A small interrupt dispatcher counts timer ticks and sends PIC end-of-interrupt acknowledgements. The boot test waits for three real timer interrupts before declaring the timer online. Keyboard/mouse remain polled; this stage does not yet enable their IRQ lines, APIC routing, SMP, or interrupt-safe heap locking.

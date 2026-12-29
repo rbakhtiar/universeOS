@@ -947,6 +947,21 @@ extern "C" void kernel_main() {
     // Draw the desktop once.
     Desktop::render();
 
+    if (!universe::interrupts::enable_timer()) {
+        universe::serial::print("[UniverseOS] PIT timer setup failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    /* Wait for real periodic PIT interrupts before entering the desktop loop. */
+    while (universe::interrupts::timer_ticks() < 3)
+        asm volatile("hlt" ::: "memory");
+
+    universe::serial::print("[UniverseOS] timer IRQ online; ticks=");
+    universe::serial::print_dec(universe::interrupts::timer_ticks());
+    universe::serial::print("\n");
+
     // Dirty-rendering loop.
     // No full-screen redraw while the system is idle.
     for (;;) {
