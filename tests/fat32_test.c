@@ -152,6 +152,7 @@ int main(void) {
 
     uint64_t size = 0;
     uint8_t attributes = 0;
+    uint8_t output[32] = {0};
     assert(universe_fat32_stat("/", &size, &attributes));
     assert((attributes & 0x10U) != 0);
     assert(universe_fat32_stat("/readme.txt", &size, &attributes));
@@ -165,7 +166,6 @@ int main(void) {
         "/EMPTY.TXT", 0, output, sizeof(output)) == 0);
     assert(!universe_fat32_stat("/BAD/NAME.TOO.LONG", &size, 0));
 
-    uint8_t output[32] = {0};
     assert(universe_fat32_read_file(
         "/README.TXT", 500, output, sizeof(output)) == sizeof(output));
     for (uint32_t i = 0; i < sizeof(output); ++i)
