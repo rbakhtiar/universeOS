@@ -33,7 +33,8 @@ static void test_process_lifecycle(void) {
     assert(init_pid != 0);
     const uint32_t worker_pid = universe_process_create(init_pid, "worker");
     const uint32_t shell_pid = universe_process_create(0, "shell");
-    assert(worker_pid && shell_pid && init_pid != worker_pid);
+    const uint32_t orphan_pid = universe_process_create(worker_pid, "orphan-child");
+    assert(worker_pid && shell_pid && orphan_pid && init_pid != worker_pid);
 
     assert(universe_process_create(9999, "orphan") == 0);
     assert(universe_process_create(init_pid, "") == 0);
@@ -54,9 +55,26 @@ static void test_process_lifecycle(void) {
     assert(universe_process_wait(init_pid, worker_pid, &exit_code) == 0);
     assert(universe_process_wait(shell_pid, worker_pid, &exit_code) == -1);
 
+    const uint64_t worker_va = 0x0000000020000000ULL;
+    const uint64_t cleanup_va = 0x0000000020001000ULL;
+    assert(universe_process_allocate_page(
+        worker_pid, worker_va, UNIVERSE_VMM_USER | UNIVERSE_VMM_WRITE));
+    uint64_t worker_pa = 0;
+    assert(universe_vmm_space_translate(worker_root, worker_va, &worker_pa));
+    uint8_t *worker_memory = (uint8_t *)universe_phys_to_virt(worker_pa);
+    assert(worker_memory != 0);
+    worker_memory[0] = 0xA5;
+    assert(worker_memory[0] == 0xA5);
+    assert(!universe_process_allocate_page(
+        worker_pid, worker_va, UNIVERSE_VMM_USER));
+    assert(universe_process_free_page(worker_pid, worker_va));
+    assert(!universe_process_free_page(worker_pid, worker_va));
+
+    /* Leave one owned frame mapped; wait() must release it during reaping. */
+    assert(universe_process_allocate_page(
+        worker_pid, cleanup_va, UNIVERSE_VMM_USER | UNIVERSE_VMM_WRITE));
     assert(universe_process_activate(worker_pid));
     assert(universe_process_current_pid() == worker_pid);
-    assert(universe_vmm_space_activate(worker_root));
     assert(universe_process_exit(worker_pid, 0x1234));
     assert(universe_process_current_pid() == 0);
     assert(universe_vmm_root_physical() != worker_root);
@@ -65,10 +83,16 @@ static void test_process_lifecycle(void) {
     assert(info.exit_code == 0x1234);
     assert(universe_process_activate(worker_pid) == 0);
 
+    UniverseProcessInfo orphan_info = {};
+    assert(universe_process_get_info(orphan_pid, &orphan_info));
+    assert(orphan_info.parent_pid == 0);
     assert(universe_process_wait(init_pid, worker_pid, &exit_code) == 1);
     assert(exit_code == 0x1234);
     assert(universe_process_wait(init_pid, worker_pid, &exit_code) == -1);
     assert(universe_process_get_address_space(worker_pid) == 0);
+    assert(universe_process_exit(orphan_pid, 3));
+    assert(universe_process_wait(0, orphan_pid, &exit_code) == 1);
+    assert(exit_code == 3);
 
     assert(universe_process_activate(shell_pid));
     assert(universe_process_exit(shell_pid, -7));
