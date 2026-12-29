@@ -21,7 +21,9 @@ struct __attribute__((packed)) IDTPointer {
     uint64_t base;
 };
 
-static IDTEntry idt[256];
+alignas(16) static IDTEntry idt[256];
+static_assert(sizeof(IDTEntry) == 16, "IDT gate must be 16 bytes");
+static_assert(sizeof(IDTPointer) == 10, "IDTR must be 10 bytes");
 
 extern "C" void* isr_stub_table[32];
 
@@ -44,9 +46,11 @@ static void load_idt() {
 }
 
 bool initialize() {
-    for (size_t i = 0; i < 256; ++i)
-        idt[i] = {};
-
+    /*
+     * idt has static storage duration and is zero-initialized by the ELF
+     * loader. Avoid clearing the 4 KiB table here: compiler vectorization can
+     * emit aligned SIMD stores before the IDT is active.
+     */
     uint16_t code_selector = 0;
     asm volatile("mov %%cs, %0" : "=r"(code_selector));
 
@@ -54,7 +58,7 @@ bool initialize() {
     universe::serial::print_hex(code_selector);
     universe::serial::print(" stub table=");
     universe::serial::print_hex(reinterpret_cast<uintptr_t>(isr_stub_table));
-    universe::serial::print("\\n");
+    universe::serial::print("\n");
 
     for (uint8_t vector = 0; vector < 32; ++vector) {
         const uintptr_t handler =
@@ -66,7 +70,7 @@ bool initialize() {
             universe::serial::print(" slot=");
             universe::serial::print_hex(
                 reinterpret_cast<uintptr_t>(&isr_stub_table[vector]));
-            universe::serial::print("\\n");
+            universe::serial::print("\n");
             return false;
         }
 
