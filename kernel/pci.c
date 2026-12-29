@@ -133,16 +133,18 @@ int universe_pci_get_bar(uint32_t device_index, uint8_t bar_index,
     }
 
     const uint32_t memory_type = (raw >> 1) & 3U;
-    bar_out->prefetchable = (uint8_t)((raw >> 3) & 1U);
+    const uint8_t prefetchable = (uint8_t)((raw >> 3) & 1U);
 
     if (memory_type == 0U) {
         bar_out->base_address = (uint64_t)(raw & 0xFFFFFFF0U);
+        bar_out->prefetchable = prefetchable;
         return 1;
     }
 
     if (memory_type == 1U) {
         /* Legacy memory BAR constrained below 1 MiB. */
         bar_out->base_address = (uint64_t)(raw & 0x000FFFF0U);
+        bar_out->prefetchable = prefetchable;
         return 1;
     }
 
@@ -153,6 +155,7 @@ int universe_pci_get_bar(uint32_t device_index, uint8_t bar_index,
             ((uint64_t)device->bars[bar_index + 1U] << 32) |
             (uint64_t)(raw & 0xFFFFFFF0U);
         bar_out->is_64bit = 1;
+        bar_out->prefetchable = prefetchable;
         return 1;
     }
 
