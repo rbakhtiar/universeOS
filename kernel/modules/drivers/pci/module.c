@@ -6,6 +6,6 @@ const UniverseModuleDescriptor universe_module_drivers_pci = {
     .group = "Hardware Drivers",
     .description = "PCI configuration-space scanning and device identification.",
     .module_path = "kernel/modules/drivers/pci",
-    .implementation_path = "",
-    .state = UNIVERSE_MODULE_PLANNED
+    .implementation_path = "kernel/pci.c",
+    .state = UNIVERSE_MODULE_EXPERIMENTAL
 };

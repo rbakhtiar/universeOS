@@ -39,7 +39,7 @@ Exactly 100 module folders are tracked under `kernel/modules/`, in 10 subsystem 
 | 33 | Hardware Drivers | `drivers.mouse` | **EXPERIMENTAL** | Current three-byte PS/2 packet decoding and pointer state. |
 | 34 | Hardware Drivers | `drivers.framebuffer` | **ACTIVE** | Limine framebuffer validation and direct pixel rendering. |
 | 35 | Hardware Drivers | `drivers.pit` | **ACTIVE** | PIT channel 0 configured for a 100 Hz IRQ tick. |
-| 36 | Hardware Drivers | `drivers.pci` | **PLANNED** | PCI configuration-space scanning and device identification. |
+| 36 | Hardware Drivers | `drivers.pci` | **EXPERIMENTAL** | PCI configuration-space discovery and device identification (enumeration only). |
 | 37 | Hardware Drivers | `drivers.usb_core` | **PLANNED** | Host-controller abstraction and USB device enumeration. |
 | 38 | Hardware Drivers | `drivers.usb_hid` | **PLANNED** | Keyboard and mouse reports over USB HID. |
 | 39 | Hardware Drivers | `drivers.acpi` | **PLANNED** | RSDP/RSDT/XSDT discovery and hardware description parsing. |

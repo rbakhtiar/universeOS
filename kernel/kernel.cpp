@@ -9,6 +9,7 @@
 #include "vfs.h"
 #include "drivers/ps2.h"
 #include "device.h"
+#include "pci.h"
 #include "modules/module.h"
 #include "modules/core/module_registry/runtime.h"
 #include "kernel/interrupts.hpp"
@@ -1259,6 +1260,30 @@ extern "C" void kernel_main() {
     universe::serial::print("[UniverseOS] device registry online; devices=");
     universe::serial::print_dec(universe_device_count());
     universe::serial::print("\n");
+
+    const uint32_t pci_count = universe_pci_scan();
+    universe::serial::print("[UniverseOS] PCI scan complete; devices=");
+    universe::serial::print_dec(pci_count);
+    universe::serial::print("\n");
+    for (uint32_t i = 0; i < pci_count; ++i) {
+        UniversePciDevice pci = {};
+        if (!universe_pci_get(i, &pci)) continue;
+        universe::serial::print("[UniverseOS] PCI ");
+        universe::serial::print_dec(pci.bus);
+        universe::serial::print(":");
+        universe::serial::print_dec(pci.device);
+        universe::serial::print(".");
+        universe::serial::print_dec(pci.function);
+        universe::serial::print(" id=");
+        universe::serial::print_hex(pci.vendor_id);
+        universe::serial::print(":");
+        universe::serial::print_hex(pci.device_id);
+        universe::serial::print(" class=");
+        universe::serial::print_hex(pci.class_code);
+        universe::serial::print(":");
+        universe::serial::print_hex(pci.subclass);
+        universe::serial::print("\n");
+    }
 
     size_t module_count = 0;
     const UniverseModuleDescriptor *const *modules =
