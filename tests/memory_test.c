@@ -62,6 +62,8 @@ static void test_overflow_and_out_of_range_inputs(void) {
     universe_memory_init();
 
     universe_memory_add_region(UINT64_MAX - 1023, 8192);
+    universe_memory_add_region(0x1000, UINT64_MAX);
+    universe_memory_reserve(0x1000, UINT64_MAX);
     universe_memory_add_region(64ULL * 1024ULL * 1024ULL * 1024ULL, 4096);
 
     assert(universe_memory_total_pages() == 0);

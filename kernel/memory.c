@@ -38,12 +38,6 @@ static int bit_test(const uint8_t *bitmap, uint64_t page) {
     return (bitmap[page / 8ULL] >> (page % 8ULL)) & 1U;
 }
 
-static uint64_t saturating_add(uint64_t left, uint64_t right) {
-    if (right > UINT64_MAX - left)
-        return UINT64_MAX;
-    return left + right;
-}
-
 static uint64_t clamp_page(uint64_t page) {
     return page > UNIVERSE_MAX_PAGES ? UNIVERSE_MAX_PAGES : page;
 }
@@ -68,7 +62,10 @@ void universe_memory_add_region(uint64_t address, uint64_t length) {
     if (!memory_ready || length == 0)
         return;
 
-    uint64_t end_address = saturating_add(address, length);
+    if (length > UINT64_MAX - address)
+        return;
+
+    uint64_t end_address = address + length;
     if (end_address <= address)
         return;
 
@@ -108,7 +105,10 @@ void universe_memory_reserve(uint64_t address, uint64_t length) {
     if (!memory_ready || length == 0)
         return;
 
-    uint64_t end_address = saturating_add(address, length);
+    if (length > UINT64_MAX - address)
+        return;
+
+    uint64_t end_address = address + length;
     if (end_address <= address)
         return;
 
