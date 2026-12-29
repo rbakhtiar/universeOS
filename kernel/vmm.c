@@ -75,6 +75,15 @@ static void rollback_created_tables(VmmCreatedTable *created, uint32_t count) {
         (void)universe_page_free(table->physical_address);
     }
 }
+
+/* A table is reclaimable only when every entry is completely zero. */
+static int table_is_empty(const uint64_t *table) {
+    if (!table) return 0;
+    for (uint32_t i = 0; i < 512; ++i) {
+        if (table[i] != 0) return 0;
+    }
+    return 1;
+}
 int universe_vmm_init(void) {
     root_physical = read_cr3() & PTE_ADDRESS_MASK;
     if (root_physical == 0 || !table_from_physical(root_physical)) {
@@ -140,17 +149,29 @@ int universe_vmm_protect_page(uint64_t virtual_address, uint64_t flags) {
     const uint16_t i3 = (virtual_address >> 30) & 0x1FF;
     const uint16_t i2 = (virtual_address >> 21) & 0x1FF;
     const uint16_t i1 = (virtual_address >> 12) & 0x1FF;
-    const uint64_t e4 = pml4[i4];
+    uint64_t e4 = pml4[i4];
     if (!(e4 & PTE_PRESENT) || (e4 & PTE_LARGE)) return 0;
     uint64_t *pdpt = table_from_entry(e4);
     if (!pdpt) return 0;
-    const uint64_t e3 = pdpt[i3];
+    uint64_t e3 = pdpt[i3];
     if (!(e3 & PTE_PRESENT) || (e3 & PTE_LARGE)) return 0;
     uint64_t *pd = table_from_entry(e3);
     if (!pd) return 0;
-    const uint64_t e2 = pd[i2];
+    uint64_t e2 = pd[i2];
     if (!(e2 & PTE_PRESENT) || (e2 & PTE_LARGE)) return 0;
     uint64_t *pt = table_from_entry(e2);
+    if (!pt) return 0;
+
+    /*
+     * User access requires the U/S bit at every page-table level. Promote
+     * ancestors when a supervisor mapping is changed to a user mapping.
+     * Leaf permissions still isolate supervisor-only mappings in the tree.
+     */
+    if (flags & PTE_USER) {
+        pml4[i4] = e4 | PTE_USER;
+        pdpt[i3] = e3 | PTE_USER;
+        pd[i2] = e2 | PTE_USER;
+    }
     if (!pt) return 0;
     const uint64_t old_entry = pt[i1];
     if (!(old_entry & PTE_PRESENT)) return 0;
@@ -185,6 +206,30 @@ int universe_vmm_unmap_page(uint64_t virtual_address,
     if (physical_address_out) *physical_address_out = e1 & PTE_ADDRESS_MASK;
     pt[i1] = 0;
     invalidate_page(virtual_address);
+
+    /*
+     * Reclaim page-table pages bottom-up when the subtree is entirely empty.
+     * The data frame is deliberately not freed: ownership remains with caller.
+     * Frames not owned by the physical allocator are simply detached; the
+     * allocator rejects attempts to free them.
+     */
+    if (table_is_empty(pt)) {
+        const uint64_t pt_physical = e2 & PTE_ADDRESS_MASK;
+        pd[i2] = 0;
+        (void)universe_page_free(pt_physical);
+
+        if (table_is_empty(pd)) {
+            const uint64_t pd_physical = e3 & PTE_ADDRESS_MASK;
+            pdpt[i3] = 0;
+            (void)universe_page_free(pd_physical);
+
+            if (table_is_empty(pdpt)) {
+                const uint64_t pdpt_physical = e4 & PTE_ADDRESS_MASK;
+                pml4[i4] = 0;
+                (void)universe_page_free(pdpt_physical);
+            }
+        }
+    }
     return 1;
 }
 int universe_vmm_translate(uint64_t virtual_address,
