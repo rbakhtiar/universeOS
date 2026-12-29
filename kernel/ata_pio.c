@@ -9,7 +9,7 @@
 #define ATA_MAX_DEVICES (ATA_CHANNELS * ATA_DRIVES_PER_CHANNEL)
 #define ATA_SECTOR_SIZE 512U
 #define ATA_MAX_LBA28 0x0FFFFFFFULL
-#define ATA_POLL_LIMIT 1000000U
+#define ATA_POLL_LIMIT 200000U
 
 #define ATA_REG_DATA       0U
 #define ATA_REG_ERROR      1U
@@ -60,10 +60,8 @@ static uint16_t test_identify[256];
 static uint8_t test_disk[ATA_TEST_SECTORS * ATA_SECTOR_SIZE];
 static uint8_t test_registers[ATA_CHANNELS][8];
 static uint8_t test_status = 0;
-static uint8_t test_selected_channel = 0;
 static uint8_t test_selected_drive = 0;
 static uint8_t test_mode = 0;
-static uint32_t test_words_left = 0;
 static uint32_t test_word_index = 0;
 static uint32_t test_sector_index = 0;
 static uint32_t test_transfer_sectors = 0;
@@ -103,7 +101,6 @@ static void io_write8(uint16_t port, uint8_t value) {
         return;
 
     if (reg == ATA_REG_HDDEVSEL) {
-        test_selected_channel = channel;
         test_selected_drive = (value >> 4) & 1U;
     }
     test_registers[channel][reg] = value;
@@ -131,8 +128,7 @@ static void io_write8(uint16_t port, uint8_t value) {
             test_transfer_sectors = 256U;
         test_sector_index = 0;
         test_word_index = 0;
-        test_words_left = 0;
-        test_lba = (uint32_t)test_registers[channel][ATA_REG_LBA0] |
+            test_lba = (uint32_t)test_registers[channel][ATA_REG_LBA0] |
                    ((uint32_t)test_registers[channel][ATA_REG_LBA1] << 8) |
                    ((uint32_t)test_registers[channel][ATA_REG_LBA2] << 16) |
                    ((uint32_t)(test_registers[channel][ATA_REG_HDDEVSEL] & 0x0FU) << 24);
