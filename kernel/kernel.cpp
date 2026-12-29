@@ -1075,6 +1075,11 @@ static void scheduler_task_b(void*) {
     }
 }
 
+static volatile uint32_t timer_callback_count = 0;
+static void kernel_timer_callback(void*) {
+    ++timer_callback_count;
+}
+
 // ---------------- KERNEL ENTRY ----------------
 
 extern "C" void kernel_main() {
@@ -1338,6 +1343,12 @@ extern "C" void kernel_main() {
     // Draw the desktop once.
     Desktop::render();
 
+    if (!universe::interrupts::register_irq_handler(
+            0, kernel_timer_callback, nullptr)) {
+        universe::serial::print("[UniverseOS] timer IRQ handler registration failed\n");
+        for (;;) cpu_pause();
+    }
+
     if (!universe::interrupts::enable_timer()) {
         universe::serial::print("[UniverseOS] PIT timer setup failed\n");
         for (;;) {
@@ -1346,11 +1357,11 @@ extern "C" void kernel_main() {
     }
 
     /* Wait for real periodic PIT interrupts before entering the desktop loop. */
-    while (universe::interrupts::timer_ticks() < 3)
+    while (universe::interrupts::timer_ticks() < 3 || timer_callback_count < 3)
         cpu_wait_for_interrupt();
 
     universe_device_set_state("pit0", UNIVERSE_DEVICE_ONLINE);
-    universe::serial::print("[UniverseOS] timer IRQ online; ticks=");
+    universe::serial::print("[UniverseOS] timer IRQ and registered callback online; ticks=");
     universe::serial::print_dec(universe::interrupts::timer_ticks());
     universe::serial::print("\n");
 

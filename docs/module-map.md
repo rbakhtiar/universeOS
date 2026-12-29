@@ -8,7 +8,7 @@ Exactly 100 module folders are tracked under `kernel/modules/`, in 10 subsystem 
 | 2 | Kernel Core | `core.cpu` | **EXPERIMENTAL** | CPUID feature discovery and processor identity reporting. |
 | 3 | Kernel Core | `core.panic` | **EXPERIMENTAL** | Fatal error reporting, assertion failures, and safe CPU halt. |
 | 4 | Kernel Core | `core.serial` | **ACTIVE** | COM1 initialization and serial output for boot diagnostics. |
-| 5 | Kernel Core | `core.interrupts` | **ACTIVE** | IDT gates, CPU exception dispatch, PIC remapping, and PIT timer IRQ. |
+| 5 | Kernel Core | `core.interrupts` | **ACTIVE** | IDT gates, CPU exception dispatch, registered IRQ callbacks, controlled PIC masking, and PIT timer IRQ. |
 | 6 | Kernel Core | `core.scheduler` | **ACTIVE** | Single-core cooperative kernel tasks with private stacks and context switching. |
 | 7 | Kernel Core | `core.syscalls` | **PLANNED** | Future user-to-kernel call boundary with validated arguments and return codes. |
 | 8 | Kernel Core | `core.smp` | **PLANNED** | AP startup, per-CPU state, synchronization, and cross-CPU scheduling. |

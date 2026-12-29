@@ -109,7 +109,7 @@ LDFLAGS := \
 	-Wl,-z,max-page-size=0x1000 \
 	-Wl,-T,kernel/linker.ld
 
-.PHONY: all clean iso check test test-memory test-heap test-vmm test-vfs test-device test-pci test-module-catalog test-module-runtime
+.PHONY: all clean iso check test test-memory test-heap test-vmm test-vfs test-device test-pci test-interrupts test-module-catalog test-module-runtime
 
 all: $(ISO)
 
@@ -233,6 +233,12 @@ test-pci: | $(BUILD)
 		kernel/pci.c tests/pci_test.c -o $(BUILD)/pci-tests
 	$(BUILD)/pci-tests
 
+test-interrupts: | $(BUILD)
+	$(CXX) -std=c++20 -O2 -Wall -Wextra -Werror -DUNIVERSE_INTERRUPT_TEST \
+		-Ikernel -Ikernel/include kernel/interrupts.cpp tests/interrupts_test.cpp \
+		-o $(BUILD)/interrupt-tests
+	$(BUILD)/interrupt-tests
+
 test-module-catalog: | $(BUILD)
 	python3 scripts/verify-module-tree.py
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel/modules \
@@ -248,7 +254,7 @@ test-module-runtime: | $(BUILD)
 		tests/module_runtime_test.c -o $(BUILD)/module-runtime-tests
 	$(BUILD)/module-runtime-tests
 
-test: test-memory test-heap test-vmm test-vfs test-device test-pci test-module-catalog test-module-runtime
+test: test-memory test-heap test-vmm test-vfs test-device test-pci test-interrupts test-module-catalog test-module-runtime
 
 check: $(KERNEL)
 	@test -f boot/limine.conf || \
