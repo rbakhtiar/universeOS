@@ -1,0 +1,44 @@
+#pragma once
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define UNIVERSE_PROCESS_MAX 32U
+#define UNIVERSE_PROCESS_NAME_MAX 31U
+
+typedef enum UniverseProcessState {
+    UNIVERSE_PROCESS_UNUSED = 0,
+    UNIVERSE_PROCESS_READY = 1,
+    UNIVERSE_PROCESS_RUNNING = 2,
+    UNIVERSE_PROCESS_ZOMBIE = 3
+} UniverseProcessState;
+
+typedef struct UniverseProcessInfo {
+    uint32_t pid;
+    uint32_t parent_pid;
+    uint64_t address_space_root;
+    int64_t exit_code;
+    UniverseProcessState state;
+    char name[UNIVERSE_PROCESS_NAME_MAX + 1U];
+} UniverseProcessInfo;
+
+/* Requires an initialized VMM. PID zero represents the kernel, not a process. */
+int universe_process_init(void);
+uint32_t universe_process_create(uint32_t parent_pid, const char *name);
+/* Activate a process address space; pid zero switches back to the kernel root. */
+int universe_process_activate(uint32_t pid);
+int universe_process_exit(uint32_t pid, int64_t exit_code);
+/* Returns 1 when reaped, 0 while the child is alive, and -1 for invalid/error. */
+int universe_process_wait(uint32_t parent_pid, uint32_t child_pid,
+                          int64_t *exit_code_out);
+int universe_process_get_info(uint32_t pid, UniverseProcessInfo *info_out);
+uint64_t universe_process_get_address_space(uint32_t pid);
+uint32_t universe_process_current_pid(void);
+uint32_t universe_process_count(void);
+
+#ifdef __cplusplus
+}
+#endif
