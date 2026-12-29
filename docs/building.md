@@ -39,3 +39,11 @@ The bootable ISO is written to build/universeOS.iso.
 The script expects network access the first time it needs to clone Limine or
 download the Limine protocol header. Keep the Limine binary distribution and
 header versions compatible.
+
+## QEMU boot smoke test
+
+After `./scripts/build.sh`, run:
+
+    ./scripts/boot-smoke-test.sh
+
+The smoke test boots the BIOS ISO under QEMU TCG and checks the COM1 serial log for IDT and physical-memory initialization. The guest is stopped by a timeout because the kernel intentionally runs indefinitely. This is a startup smoke test, not a hardware compatibility or full functional test.

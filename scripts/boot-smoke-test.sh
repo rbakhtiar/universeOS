@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT="$(pwd)"
+cd "$ROOT"
+
+ISO="build/universeOS.iso"
+if [[ ! -s "$ISO" ]]; then
+    echo "Missing bootable ISO: $ISO" >&2
+    exit 1
+fi
+
+if ! command -v qemu-system-x86_64 >/dev/null 2>&1; then
+    echo "Missing qemu-system-x86_64. Install qemu-system-x86." >&2
+    exit 1
+fi
+
+LOG="$(mktemp)"
+trap 'rm -f "$LOG"' EXIT
+
+echo "Booting UniverseOS in QEMU (TCG, 512 MiB RAM)..."
+set +e
+timeout --signal=TERM --kill-after=3s 20s \
+    qemu-system-x86_64 \
+        -accel tcg \
+        -machine pc \
+        -m 512M \
+        -vga std \
+        -drive "file=$ISO,media=cdrom,readonly=on" \
+        -boot order=d \
+        -display none \
+        -serial stdio \
+        -monitor none \
+        -no-reboot \
+        -no-shutdown \
+        >"$LOG" 2>&1
+QEMU_STATUS=$?
+set -e
+
+# A successful kernel smoke test is expected to keep running until timeout.
+if [[ "$QEMU_STATUS" -ne 124 && "$QEMU_STATUS" -ne 137 ]]; then
+    echo "QEMU exited unexpectedly (status $QEMU_STATUS)." >&2
+    cat "$LOG" >&2
+    exit 1
+fi
+
+if ! grep -Fq "[UniverseOS] IDT installed" "$LOG"; then
+    echo "UniverseOS did not install its exception IDT." >&2
+    cat "$LOG" >&2
+    exit 1
+fi
+
+if ! grep -Fq "[UniverseOS] physical memory manager online" "$LOG"; then
+    echo "UniverseOS did not initialize its physical memory manager." >&2
+    cat "$LOG" >&2
+    exit 1
+fi
+
+if grep -Fq "[UniverseOS] CPU EXCEPTION" "$LOG"; then
+    echo "UniverseOS raised a CPU exception during startup." >&2
+    cat "$LOG" >&2
+    exit 1
+fi
+
+echo "UniverseOS QEMU boot smoke test: PASS"
