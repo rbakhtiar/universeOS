@@ -55,6 +55,8 @@ GPT_SRC := kernel/gpt.c
 GPT_OBJ := $(BUILD)/gpt.o
 RAMDISK_SRC := kernel/ramdisk.c
 RAMDISK_OBJ := $(BUILD)/ramdisk.o
+FAT32_SRC := kernel/fat32.c
+FAT32_OBJ := $(BUILD)/fat32.o
 INTERRUPTS_OBJ := $(BUILD)/interrupts.o
 SERIAL_OBJ := $(BUILD)/serial.o
 
@@ -117,7 +119,7 @@ LDFLAGS := \
 	-Wl,-z,max-page-size=0x1000 \
 	-Wl,-T,kernel/linker.ld
 
-.PHONY: all clean iso check test test-memory test-heap test-vmm test-vfs test-device test-pci test-interrupts test-task test-process test-block test-gpt test-ramdisk test-module-catalog test-module-runtime
+.PHONY: all clean iso check test test-memory test-heap test-vmm test-vfs test-device test-pci test-interrupts test-task test-process test-block test-gpt test-ramdisk test-fat32 test-module-catalog test-module-runtime
 
 all: $(ISO)
 
@@ -178,6 +180,9 @@ $(GPT_OBJ): $(GPT_SRC) kernel/gpt.h kernel/block.h | $(BUILD)
 $(RAMDISK_OBJ): $(RAMDISK_SRC) kernel/ramdisk.h kernel/block.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $(RAMDISK_SRC) -o $(RAMDISK_OBJ)
 
+$(FAT32_OBJ): $(FAT32_SRC) kernel/fat32.h kernel/block.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $(FAT32_SRC) -o $(FAT32_OBJ)
+
 $(INTERRUPTS_OBJ): $(INTERRUPTS_SRC) kernel/include/kernel/interrupts.hpp kernel/include/kernel/serial.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(INTERRUPTS_SRC) -o $(INTERRUPTS_OBJ)
 
@@ -202,7 +207,7 @@ $(RUST_OBJ): $(RUST_SRC) | $(BUILD)
 		$(RUST_SRC) \
 		-o $(RUST_OBJ)
 
-$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MODULE_CATALOG_OBJ) $(MODULE_OBJ) $(MODULE_CODE_OBJ) $(MEMORY_OBJ) $(HEAP_OBJ) $(VMM_OBJ) $(TASK_OBJ) $(PROCESS_OBJ) $(VFS_OBJ) $(PS2_OBJ) $(DEVICE_OBJ) $(PCI_OBJ) $(BLOCK_OBJ) $(GPT_OBJ) $(RAMDISK_OBJ) $(INTERRUPTS_OBJ) $(SERIAL_OBJ)
+$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MODULE_CATALOG_OBJ) $(MODULE_OBJ) $(MODULE_CODE_OBJ) $(MEMORY_OBJ) $(HEAP_OBJ) $(VMM_OBJ) $(TASK_OBJ) $(PROCESS_OBJ) $(VFS_OBJ) $(PS2_OBJ) $(DEVICE_OBJ) $(PCI_OBJ) $(BLOCK_OBJ) $(GPT_OBJ) $(RAMDISK_OBJ) $(FAT32_OBJ) $(INTERRUPTS_OBJ) $(SERIAL_OBJ)
 	$(CXX) $(LDFLAGS) \
 		$(CPP_OBJ) \
 		$(ASM_OBJ) \
@@ -222,6 +227,7 @@ $(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MODULE_CATALOG_OBJ) $(MODULE_OBJ)
 		$(BLOCK_OBJ) \
 		$(GPT_OBJ) \
 		$(RAMDISK_OBJ) \
+		$(FAT32_OBJ) \
 		$(INTERRUPTS_OBJ) \
 		$(SERIAL_OBJ) \
 		-lgcc \
@@ -289,6 +295,12 @@ test-ramdisk: | $(BUILD)
 		kernel/block.c kernel/ramdisk.c tests/ramdisk_test.c -o $(BUILD)/ramdisk-tests
 	$(BUILD)/ramdisk-tests
 
+test-fat32: | $(BUILD)
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel \
+		kernel/block.c kernel/ramdisk.c kernel/fat32.c tests/fat32_test.c \
+		-o $(BUILD)/fat32-tests
+	$(BUILD)/fat32-tests
+
 test-module-catalog: | $(BUILD)
 	python3 scripts/verify-module-tree.py
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel/modules \
@@ -304,7 +316,7 @@ test-module-runtime: | $(BUILD)
 		tests/module_runtime_test.c -o $(BUILD)/module-runtime-tests
 	$(BUILD)/module-runtime-tests
 
-test: test-memory test-heap test-vmm test-process test-vfs test-device test-pci test-interrupts test-task test-block test-gpt test-ramdisk test-module-catalog test-module-runtime
+test: test-memory test-heap test-vmm test-process test-vfs test-device test-pci test-interrupts test-task test-block test-gpt test-ramdisk test-fat32 test-module-catalog test-module-runtime
 
 check: $(KERNEL)
 	@test -f boot/limine.conf || \
