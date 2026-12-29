@@ -35,6 +35,9 @@ int universe_fat32_get_info(UniverseFat32Info *info_out);
  */
 int universe_fat32_stat(const char *path, uint64_t *size_out,
                         uint8_t *attributes_out);
+/* List 8.3 entry names, one per line; returns bytes written or -1. */
+int64_t universe_fat32_list_directory(const char *path, char *buffer,
+                                      uint64_t capacity);
 /* Returns bytes read, 0 at EOF/for zero length, or -1 on lookup/I/O/corruption. */
 int64_t universe_fat32_read_file(const char *path, uint64_t offset,
                                  void *buffer, uint64_t length);
