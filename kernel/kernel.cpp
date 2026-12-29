@@ -6,6 +6,7 @@
 #include "heap.h"
 #include "vmm.h"
 #include "task.h"
+#include "vfs.h"
 #include "kernel/interrupts.hpp"
 #include "kernel/serial.hpp"
 
@@ -972,6 +973,39 @@ extern "C" void kernel_main() {
     }
 
     universe::serial::print("[UniverseOS] cooperative scheduler online\n");
+
+    static const char vfs_message[] = "UniverseOS RAM filesystem is operational.";
+    char vfs_readback[sizeof(vfs_message)];
+
+    if (!universe_vfs_init() ||
+        !universe_vfs_mkdir("/etc") ||
+        !universe_vfs_create_file("/etc/boot.txt") ||
+        universe_vfs_write("/etc/boot.txt", 0,
+                           vfs_message, sizeof(vfs_message)) !=
+                           (int64_t)sizeof(vfs_message) ||
+        universe_vfs_read("/etc/boot.txt", 0,
+                          vfs_readback, sizeof(vfs_readback)) !=
+                          (int64_t)sizeof(vfs_message)) {
+        universe::serial::print("[UniverseOS] VFS self-test failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    bool vfs_matches = true;
+    for (size_t i = 0; i < sizeof(vfs_message); ++i) {
+        if (vfs_readback[i] != vfs_message[i])
+            vfs_matches = false;
+    }
+
+    if (!vfs_matches) {
+        universe::serial::print("[UniverseOS] VFS data verification failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    universe::serial::print("[UniverseOS] RAM filesystem online\n");
 
     universe::serial::print("[UniverseOS] physical memory manager online; managed pages=");
     universe::serial::print_dec(universe_memory_total_pages());

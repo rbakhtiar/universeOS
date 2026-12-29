@@ -24,6 +24,7 @@ MEMORY_SRC := kernel/memory.c
 HEAP_SRC := kernel/heap.c
 VMM_SRC := kernel/vmm.c
 TASK_SRC := kernel/task.c
+VFS_SRC := kernel/vfs.c
 INTERRUPTS_SRC := kernel/interrupts.cpp
 SERIAL_SRC := kernel/src/serial.cpp
 
@@ -34,6 +35,7 @@ MEMORY_OBJ := $(BUILD)/memory.o
 HEAP_OBJ := $(BUILD)/heap.o
 VMM_OBJ := $(BUILD)/vmm.o
 TASK_OBJ := $(BUILD)/task.o
+VFS_OBJ := $(BUILD)/vfs.o
 INTERRUPTS_OBJ := $(BUILD)/interrupts.o
 SERIAL_OBJ := $(BUILD)/serial.o
 
@@ -88,7 +90,7 @@ LDFLAGS := \
 	-Wl,-z,max-page-size=0x1000 \
 	-Wl,-T,kernel/linker.ld
 
-.PHONY: all clean iso check test-memory test-heap
+.PHONY: all clean iso check test-memory test-heap test-vfs
 
 all: $(ISO)
 
@@ -125,6 +127,9 @@ $(VMM_OBJ): $(VMM_SRC) kernel/vmm.h kernel/memory.h | $(BUILD)
 $(TASK_OBJ): $(TASK_SRC) kernel/task.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $(TASK_SRC) -o $(TASK_OBJ)
 
+$(VFS_OBJ): $(VFS_SRC) kernel/vfs.h kernel/memory.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $(VFS_SRC) -o $(VFS_OBJ)
+
 $(INTERRUPTS_OBJ): $(INTERRUPTS_SRC) kernel/include/kernel/interrupts.hpp kernel/include/kernel/serial.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(INTERRUPTS_SRC) -o $(INTERRUPTS_OBJ)
 
@@ -141,7 +146,7 @@ $(RUST_OBJ): $(RUST_SRC) | $(BUILD)
 		$(RUST_SRC) \
 		-o $(RUST_OBJ)
 
-$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MEMORY_OBJ) $(HEAP_OBJ) $(VMM_OBJ) $(TASK_OBJ) $(INTERRUPTS_OBJ) $(SERIAL_OBJ)
+$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MEMORY_OBJ) $(HEAP_OBJ) $(VMM_OBJ) $(TASK_OBJ) $(VFS_OBJ) $(INTERRUPTS_OBJ) $(SERIAL_OBJ)
 	$(CXX) $(LDFLAGS) \
 		$(CPP_OBJ) \
 		$(ASM_OBJ) \
@@ -150,6 +155,7 @@ $(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ) $(MEMORY_OBJ) $(HEAP_OBJ) $(VMM_OBJ
 		$(HEAP_OBJ) \
 		$(VMM_OBJ) \
 		$(TASK_OBJ) \
+		$(VFS_OBJ) \
 		$(INTERRUPTS_OBJ) \
 		$(SERIAL_OBJ) \
 		-lgcc \
@@ -164,6 +170,11 @@ test-heap: | $(BUILD)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel \
 		kernel/memory.c kernel/heap.c tests/heap_test.c -o $(BUILD)/heap-tests
 	$(BUILD)/heap-tests
+
+test-vfs: | $(BUILD)
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel \
+		kernel/memory.c kernel/vfs.c tests/vfs_test.c -o $(BUILD)/vfs-tests
+	$(BUILD)/vfs-tests
 
 check: $(KERNEL)
 	@test -f boot/limine.conf || \

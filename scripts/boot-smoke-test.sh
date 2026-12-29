@@ -75,6 +75,12 @@ if ! grep -Fq "[UniverseOS] cooperative scheduler online" "$LOG"; then
     exit 1
 fi
 
+if ! grep -Fq "[UniverseOS] RAM filesystem online" "$LOG"; then
+    echo "UniverseOS RAM filesystem self-test did not pass." >&2
+    cat "$LOG" >&2
+    exit 1
+fi
+
 if ! grep -Fq "[UniverseOS] timer IRQ online" "$LOG"; then
     echo "UniverseOS PIT timer IRQ did not fire." >&2
     cat "$LOG" >&2

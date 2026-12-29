@@ -31,6 +31,7 @@ ISO to dist/UniverseOS.iso, and generates and verifies its SHA-256 manifest.
 
     make test-memory
     make test-heap
+    make test-vfs
     make
 
 The bootable ISO is written to build/universeOS.iso.

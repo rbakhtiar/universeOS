@@ -36,3 +36,7 @@ The IDT includes the 16 remapped legacy PIC vectors (32-47). The 8259 PIC is rem
 ## Cooperative kernel tasks
 
 A small round-robin cooperative scheduler now supports up to eight kernel tasks, each with a private 16 KiB kernel stack. Tasks are created with an entry function and argument, yield explicitly, and return to the kernel when all runnable tasks finish. The context switch saves/restores the x86-64 SysV callee-saved registers. This is not preemptive scheduling, does not provide privilege separation or per-process page tables, and assumes a single CPU. The QEMU startup test runs two yielding tasks and checks their completion counters.
+
+## In-memory filesystem
+
+UniverseOS now includes a bounded RAM filesystem with a root directory, nested directories, regular files, absolute-path lookup, and offset-based read/write operations. File data is stored in zeroed 4 KiB physical pages and accessed through the HHDM; each file is limited to 64 KiB and the metadata table supports up to 128 nodes. The implementation rejects dot/dot-dot path components and does not yet provide persistence, block-device I/O, permissions, mounts, symlinks, or a general VFS driver interface. Host tests exercise nested paths, rejection cases, multi-page reads/writes, offsets, and size limits; the QEMU boot test creates and verifies a small file.
