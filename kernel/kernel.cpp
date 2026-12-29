@@ -4,6 +4,7 @@
 #include <limine.h>
 #include "memory.h"
 #include "heap.h"
+#include "vmm.h"
 #include "kernel/interrupts.hpp"
 #include "kernel/serial.hpp"
 
@@ -874,6 +875,62 @@ extern "C" void kernel_main() {
     }
 
     universe::serial::print("[UniverseOS] kernel heap online\n");
+
+    if (!universe_vmm_init()) {
+        universe::serial::print("[UniverseOS] virtual memory manager init failed\\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    constexpr uint64_t VMM_PROBE_VIRTUAL = 0x0000400000000000ULL;
+    uint64_t existing_mapping = 0;
+
+    if (universe_vmm_translate(VMM_PROBE_VIRTUAL, &existing_mapping)) {
+        universe::serial::print("[UniverseOS] VMM probe address already mapped\\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    const uint64_t vmm_probe_physical = universe_page_alloc_zero();
+    if (!vmm_probe_physical ||
+        !universe_vmm_map_page(VMM_PROBE_VIRTUAL,
+                               vmm_probe_physical,
+                               UNIVERSE_VMM_WRITE)) {
+        universe::serial::print("[UniverseOS] VMM page-map self-test failed\\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    volatile uint64_t* vmm_probe =
+        reinterpret_cast<volatile uint64_t*>(VMM_PROBE_VIRTUAL);
+    vmm_probe[0] = 0x554E495645525345ULL;
+    vmm_probe[511] = 0x4F535F564D4D5F31ULL;
+
+    uint64_t translated = 0;
+    const bool vmm_valid =
+        vmm_probe[0] == 0x554E495645525345ULL &&
+        vmm_probe[511] == 0x4F535F564D4D5F31ULL &&
+        universe_vmm_translate(VMM_PROBE_VIRTUAL + 0x123, &translated) &&
+        translated == vmm_probe_physical + 0x123;
+
+    uint64_t unmapped_physical = 0;
+    const bool unmapped =
+        universe_vmm_unmap_page(VMM_PROBE_VIRTUAL, &unmapped_physical) &&
+        unmapped_physical == vmm_probe_physical &&
+        !universe_vmm_translate(VMM_PROBE_VIRTUAL, &translated);
+
+    if (!vmm_valid || !unmapped ||
+        !universe_page_free(vmm_probe_physical)) {
+        universe::serial::print("[UniverseOS] VMM page-map self-test failed\\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    universe::serial::print("[UniverseOS] virtual memory manager online\\n");
 
     universe::serial::print("[UniverseOS] physical memory manager online; managed pages=");
     universe::serial::print_dec(universe_memory_total_pages());
