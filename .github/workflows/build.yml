@@ -28,7 +28,8 @@ jobs:
             mtools \
             curl \
             git \
-            make
+            make \
+            qemu-system-x86
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -52,10 +53,32 @@ jobs:
           make clean
           make
 
-      - name: Verify ISO
+      - name: Verify kernel and ISO
         run: |
-          test -f build/universeOS.iso
+          make verify
           ls -lh build/universeOS.iso
+
+      - name: Boot smoke test in QEMU
+        run: |
+          set +e
+          timeout 15s qemu-system-x86_64 \\
+            -machine q35 \\
+            -m 512M \\
+            -cdrom build/universeOS.iso \\
+            -boot d \\
+            -display none \\
+            -serial stdio \\
+            -monitor none \\
+            -no-reboot \\
+            -no-shutdown > build/qemu-serial.log 2>&1
+          qemu_status=$?
+          set -e
+          if ! grep -Fq "UNIVERSEOS_BOOT_OK" build/qemu-serial.log; then
+            cat build/qemu-serial.log
+            echo "ERROR: UniverseOS boot marker was not observed in QEMU (exit code: $qemu_status)."
+            exit 1
+          fi
+          echo "QEMU observed the UniverseOS kernel boot marker."
 
       - name: Upload UniverseOS ISO
         uses: actions/upload-artifact@v4
