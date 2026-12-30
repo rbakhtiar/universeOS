@@ -521,7 +521,10 @@ namespace PS2 {
 
 namespace Keyboard {
 
-    static bool shift = false;
+    // Track both physical Shift keys independently. Releasing one Shift
+    // must not cancel the other while it is still held.
+    static bool left_shift = false;
+    static bool right_shift = false;
     static bool caps = false;
     static bool extended = false;
 
@@ -551,6 +554,7 @@ namespace Keyboard {
         if (code >= 128)
             return 0;
 
+        const bool shift = left_shift || right_shift;
         char c = shift ? shifted[code] : normal[code];
 
         if (caps && c >= 'a' && c <= 'z')
@@ -575,8 +579,13 @@ namespace Keyboard {
         bool released = (code & 0x80) != 0;
         uint8_t key = code & 0x7F;
 
-        if (key == 0x2A || key == 0x36) {
-            shift = !released;
+        if (key == 0x2A) {
+            left_shift = !released;
+            return 0;
+        }
+
+        if (key == 0x36) {
+            right_shift = !released;
             return 0;
         }
 
