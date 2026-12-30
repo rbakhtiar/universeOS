@@ -57,6 +57,43 @@ static inline void cpu_pause() {
     asm volatile("pause");
 }
 
+// ---------------- SERIAL DIAGNOSTICS ----------------
+// COM1 output provides a small, machine-readable boot signal for CI and
+// low-level debugging. Writes are bounded so a missing UART cannot hang boot.
+
+namespace Serial {
+
+    constexpr uint16_t COM1 = 0x3F8;
+
+    static void initialize() {
+        outb(COM1 + 1, 0x00); // Disable UART interrupts.
+        outb(COM1 + 3, 0x80); // Enable divisor latch.
+        outb(COM1 + 0, 0x03); // 38400 baud divisor.
+        outb(COM1 + 1, 0x00);
+        outb(COM1 + 3, 0x03); // 8 data bits, no parity, one stop bit.
+        outb(COM1 + 2, 0xC7); // Enable and clear FIFO.
+        outb(COM1 + 4, 0x0B); // DTR, RTS and OUT2.
+    }
+
+    static void put(char value) {
+        for (uint32_t attempt = 0; attempt < 100000; ++attempt) {
+            if (inb(COM1 + 5) & 0x20) {
+                outb(COM1, static_cast<uint8_t>(value));
+                return;
+            }
+            cpu_pause();
+        }
+    }
+
+    static void print(const char* message) {
+        if (!message)
+            return;
+
+        for (size_t i = 0; message[i]; ++i)
+            put(message[i]);
+    }
+}
+
 // ---------------- COLOR PALETTE ----------------
 
 namespace Color {
@@ -785,7 +822,11 @@ static bool poll_input() {
 
 extern "C" void kernel_main() {
 
+    Serial::initialize();
+    Serial::print("UNIVERSEOS: kernel entry\n");
+
     if (!Graphics::initialize()) {
+        Serial::print("UNIVERSEOS: framebuffer initialization failed\n");
         for (;;) {
             cpu_pause();
         }
@@ -795,6 +836,8 @@ extern "C" void kernel_main() {
     Mouse::initialize_position();
 
     PS2::initialize_mouse();
+
+    Serial::print("UNIVERSEOS_BOOT_OK\n");
 
     // Draw the desktop once.
     Desktop::render();
