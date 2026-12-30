@@ -12,7 +12,9 @@ The current kernel includes:
 - Framebuffer initialization and a basic graphical desktop/window demonstration.
 - Basic PS/2 keyboard and mouse polling.
 - A small `no_std` Rust helper component.
-- COM1 serial diagnostics, including the `UNIVERSEOS_BOOT_OK` marker used by CI.
+- A Limine memory-map-backed physical page-frame allocator (4 KiB frames, bitmap-managed, up to 32 GiB address range).
+- A boot-time allocator self-test covering allocation, uniqueness, alignment and release of three physical frames.
+- COM1 serial diagnostics, including allocator statistics and the `UNIVERSEOS_BOOT_OK` marker used by CI.
 - A build target that verifies the kernel is ELF64 x86-64 and checks the ISO boot catalog.
 
 ## Compatibility status
@@ -24,7 +26,7 @@ The current kernel includes:
 | ARM / AArch64 boards, including Rockchip | Not yet ported or validated |
 | Any named OEM model | No compatibility claim until tested on that exact model |
 
-The successful QEMU test verifies that the current x86-64 ISO reaches the kernel initialization marker in the CI virtual machine. It does not test every peripheral, sleep state, firmware configuration, installation flow, or production workload.
+The successful QEMU test verifies that the current x86-64 ISO initializes the physical page-frame allocator, passes its allocation/release self-test, and reaches the kernel initialization marker in the CI virtual machine. The allocator returns physical addresses only; virtual mapping, a kernel heap, SMP-safe locking and full virtual-memory management are not yet implemented. The test does not validate every peripheral, sleep state, firmware configuration, installation flow, or production workload.
 
 ## Build requirements
 
