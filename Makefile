@@ -81,7 +81,7 @@ $(LIMINE_HEADER): | $(INCLUDE)
 		-o "$@"; \
 	fi
 
-$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp $(LIMINE_HEADER) | $(BUILD)
+$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/pmm.hpp $(LIMINE_HEADER) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(CPP_SRC) -o $(CPP_OBJ)
 
 $(ASM_OBJ): $(ASM_SRC) | $(BUILD)
