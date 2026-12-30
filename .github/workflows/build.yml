@@ -58,6 +58,10 @@ jobs:
           make verify
           ls -lh build/universeOS.iso
 
+      - name: Test release manifest validation
+        run: |
+          ruby tools/release/test_release.rb
+
       - name: Boot smoke test in QEMU
         run: |
           set +e
