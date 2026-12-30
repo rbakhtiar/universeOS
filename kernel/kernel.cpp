@@ -181,6 +181,9 @@ namespace Graphics {
     // Limine. The decoder keeps save-under buffers in the same canonical
     // format, so cursor and window restores remain correct on RGB or BGR.
     static uint32_t pack_channel(uint8_t value, uint8_t bits, uint8_t shift) {
+        if (bits == 8)
+            return static_cast<uint32_t>(value) << shift;
+
         const uint32_t maximum = (1U << bits) - 1U;
         const uint32_t scaled = static_cast<uint32_t>(
             (static_cast<uint64_t>(value) * maximum + 127U) / 255U
@@ -189,6 +192,9 @@ namespace Graphics {
     }
 
     static uint8_t unpack_channel(uint32_t value, uint8_t bits, uint8_t shift) {
+        if (bits == 8)
+            return static_cast<uint8_t>((value >> shift) & 0xFFU);
+
         const uint32_t maximum = (1U << bits) - 1U;
         const uint32_t channel = (value >> shift) & maximum;
         return static_cast<uint8_t>(
@@ -642,7 +648,7 @@ namespace Cursor {
         "BWWWWB..........",
         "BWWWWWB.........",
         "BWWWWWWB........",
-        "BWWWWWWWB.......",
+        "BWWWWWWGB.......",
         "BWWWWWWWWB......",
         "BWWWWWWWWWB.....",
         "BWWWWBBBBBBBB...",
