@@ -54,7 +54,9 @@ static inline bool initialize(const limine_memmap_response* map) {
             continue;
 
         const uint64_t end_address = entry->base + entry->length;
-        uint64_t first_frame = (entry->base + PAGE_SIZE - 1) / PAGE_SIZE;
+        uint64_t first_frame = entry->base / PAGE_SIZE;
+        if ((entry->base % PAGE_SIZE) != 0)
+            ++first_frame;
         uint64_t last_frame = end_address / PAGE_SIZE;
         if (first_frame < RESERVED_LOW_FRAMES)
             first_frame = RESERVED_LOW_FRAMES;
@@ -122,6 +124,7 @@ static inline bool is_initialized() { return ready; }
 
 // Boot-time test: allocate three frames, check uniqueness/alignment, and free.
 static inline bool self_test() {
+    const uint64_t initial_free_pages = free_pages;
     const uint64_t a = allocate_page();
     const uint64_t b = allocate_page();
     const uint64_t c = allocate_page();
@@ -137,6 +140,12 @@ static inline bool self_test() {
     if (a != 0) releases_ok = free_page(a) && releases_ok;
     if (b != 0) releases_ok = free_page(b) && releases_ok;
     if (c != 0) releases_ok = free_page(c) && releases_ok;
-    return allocations_ok && releases_ok;
+
+    // Invalid, misaligned and duplicate frees must never inflate free counts.
+    const bool invalid_free_rejected = !free_page(PAGE_SIZE);
+    const bool double_free_rejected = (a == 0) || !free_page(a);
+    return allocations_ok && releases_ok &&
+           invalid_free_rejected && double_free_rejected &&
+           free_pages == initial_free_pages;
 }
 } // namespace PhysicalMemory
