@@ -10,7 +10,7 @@ The current kernel includes:
 
 - Limine-based x86-64 boot entry and a freestanding C++20 kernel.
 - Framebuffer initialization and a basic graphical desktop/window demonstration.
-- Basic PS/2 keyboard and mouse polling.
+- Basic PS/2 keyboard and mouse polling. Left and right Shift modifiers are tracked independently.
 - A conventional arrow pointer with a dark outline and restrained gold detail.
 - A 16 × 20 arrow pointer with save-under rendering; ordinary mouse movement updates only the pointer rectangle.
 - Window save-under rendering with coalesced motion updates, so a batch of mouse packets does not repeatedly repaint the window.
