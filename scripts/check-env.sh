@@ -1,7 +1,6 @@
-
 #!/usr/bin/env bash
 
-set -euo pipefail
+set -Eeuo pipefail
 
 echo "UNIVERSEOS DEVELOPMENT ENVIRONMENT"
 echo "=================================="
@@ -9,30 +8,43 @@ echo "=================================="
 REQUIRED=(
     git
     make
-    clang
+    gcc
+    g++
+    nasm
+    rustc
     xorriso
+    curl
     ruby
-    java
-    dotnet
-    sbcl
 )
 
 MISSING=0
 
-for TOOL in "${REQUIRED[@]}"; do
-    if command -v "$TOOL" >/dev/null 2>&1; then
-        echo "[OK]      $TOOL"
+for tool in "${REQUIRED[@]}"; do
+    if command -v "$tool" >/dev/null 2>&1; then
+        printf '[OK]      %s\n' "$tool"
     else
-        echo "[MISSING] $TOOL"
+        printf '[MISSING] %s\n' "$tool"
         MISSING=1
     fi
 done
 
 if [[ "$MISSING" -ne 0 ]]; then
     echo
-    echo "Development environment is incomplete."
+    echo "Build environment is incomplete."
+    exit 1
+fi
+
+TARGET_LIBDIR="$(rustc --print target-libdir --target x86_64-unknown-none 2>/dev/null)" || {
+    echo "Missing Rust target: x86_64-unknown-none"
+    echo "Run: rustup target add x86_64-unknown-none"
+    exit 1
+}
+
+if [[ ! -d "$TARGET_LIBDIR" ]]; then
+    echo "Missing Rust target libraries: x86_64-unknown-none"
+    echo "Run: rustup target add x86_64-unknown-none"
     exit 1
 fi
 
 echo
-echo "Environment check successful."
+echo "Build environment is ready."

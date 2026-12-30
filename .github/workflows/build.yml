@@ -29,7 +29,8 @@ jobs:
             curl \
             git \
             make \
-            qemu-system-x86
+            qemu-system-x86 \
+            ruby
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -48,10 +49,9 @@ jobs:
         run: |
           make -C limine-binary
 
-      - name: Build UniverseOS
+      - name: Build and package UniverseOS
         run: |
-          make clean
-          make
+          bash scripts/build.sh
 
       - name: Verify kernel and ISO
         run: |
@@ -89,4 +89,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: universeOS-ISO
-          path: build/universeOS.iso
+          path: |
+            build/universeOS.iso
+            dist/UniverseOS.manifest.json

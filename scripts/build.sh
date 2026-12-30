@@ -1,54 +1,38 @@
-
 #!/usr/bin/env bash
 
 set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-
 cd "$ROOT"
 
 echo "================================"
 echo "       universeOS BUILDER"
 echo "================================"
 
-echo "[1/5] Checking build tools..."
+bash scripts/check-env.sh
 
-for tool in make clang ld.lld xorriso; do
-    command -v "$tool" >/dev/null 2>&1 || {
-        echo "Missing dependency: $tool"
-        exit 1
-    }
-done
-
-echo "[2/5] Preparing build directory..."
-
-mkdir -p build dist
-
-echo "[3/5] Compiling kernel..."
-
+echo "[1/4] Preparing clean build..."
+rm -rf dist
+mkdir -p dist
 make clean
 
-make all TOOLCHAIN=llvm
+echo "[2/4] Building kernel and bootable ISO..."
+make all
 
-echo "[4/5] Locating ISO..."
-
-ISO="$(find . -maxdepth 1 -type f \
-    -name '*.iso' -print -quit)"
-
-if [[ -z "$ISO" ]]; then
-    echo "ISO generation failed."
+ISO="build/universeOS.iso"
+if [[ ! -s "$ISO" ]]; then
+    echo "ERROR: expected ISO was not produced at $ISO"
     exit 1
 fi
 
+echo "[3/4] Packaging release artifact..."
 cp "$ISO" dist/UniverseOS.iso
+ruby tools/release/manifest.rb dist/UniverseOS.iso
 
-echo "[5/5] Generating release metadata..."
-
-ruby tools/release/manifest.rb \
-    dist/UniverseOS.iso
-
+echo "[4/4] Verifying release integrity..."
 ruby tools/release/verify.rb
 
 echo
 echo "BUILD SUCCESSFUL"
-echo "Artifact: dist/UniverseOS.iso"
+echo "ISO:      dist/UniverseOS.iso"
+echo "Manifest: dist/UniverseOS.manifest.json"
