@@ -170,6 +170,20 @@ namespace Graphics {
             !valid_channel(fb->blue_mask_size, fb->blue_mask_shift))
             return false;
 
+        const auto channel_mask = [](uint8_t bits, uint8_t shift) {
+            return ((1U << bits) - 1U) << shift;
+        };
+        const uint32_t red_mask =
+            channel_mask(fb->red_mask_size, fb->red_mask_shift);
+        const uint32_t green_mask =
+            channel_mask(fb->green_mask_size, fb->green_mask_shift);
+        const uint32_t blue_mask =
+            channel_mask(fb->blue_mask_size, fb->blue_mask_shift);
+        if ((red_mask & green_mask) != 0 ||
+            (red_mask & blue_mask) != 0 ||
+            (green_mask & blue_mask) != 0)
+            return false;
+
         width = fb->width;
         height = fb->height;
         pitch = fb->pitch;
@@ -242,17 +256,37 @@ namespace Graphics {
         if (!fb || w <= 0 || h <= 0)
             return;
 
-        int x1 = x < 0 ? 0 : x;
-        int y1 = y < 0 ? 0 : y;
-        int x2 = x + w;
-        int y2 = y + h;
+        // Widen before adding so hostile or malformed geometry cannot
+        // overflow signed int and turn a clipped rectangle into a huge draw.
+        const int64_t left = x;
+        const int64_t top = y;
+        const int64_t right = left + static_cast<int64_t>(w);
+        const int64_t bottom = top + static_cast<int64_t>(h);
 
-        if (x2 > (int)width) x2 = (int)width;
-        if (y2 > (int)height) y2 = (int)height;
+        const int64_t x1 = left < 0 ? 0 : left;
+        const int64_t y1 = top < 0 ? 0 : top;
+        const int64_t x2 = right > static_cast<int64_t>(width)
+            ? static_cast<int64_t>(width) : right;
+        const int64_t y2 = bottom > static_cast<int64_t>(height)
+            ? static_cast<int64_t>(height) : bottom;
 
-        for (int py = y1; py < y2; py++)
-            for (int px = x1; px < x2; px++)
-                pixel(px, py, color);
+        if (x1 >= x2 || y1 >= y2)
+            return;
+
+        volatile uint32_t* buffer =
+            static_cast<volatile uint32_t*>(fb->address);
+        const uint32_t native = native_color(color);
+        const uint64_t stride = pitch / sizeof(uint32_t);
+
+        // Convert the color once per rectangle and write contiguous scanline
+        // spans directly, avoiding a per-pixel conversion and bounds check.
+        for (int64_t py = y1; py < y2; ++py) {
+            volatile uint32_t* row =
+                buffer + static_cast<uint64_t>(py) * stride +
+                static_cast<uint64_t>(x1);
+            for (int64_t px = x1; px < x2; ++px)
+                *row++ = native;
+        }
     }
 
     static uint32_t read_pixel(int x, int y) {
