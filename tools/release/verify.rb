@@ -37,12 +37,12 @@ abort "Invalid artifact name." unless
   artifact_name.is_a?(String) &&
   !artifact_name.empty? &&
   File.basename(artifact_name) == artifact_name &&
-  !artifact_name.include?("\\\\")
+  !artifact_name.include?("\\")
 
 expected_hash = manifest["sha256"]
 abort "Invalid SHA-256 value." unless
   expected_hash.is_a?(String) &&
-  expected_hash.match?(/\\A[0-9a-f]{64}\\z/i)
+  expected_hash.match?(/\A[0-9a-f]{64}\z/i)
 
 artifact = File.join(
   File.dirname(manifest_path),
