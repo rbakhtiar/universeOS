@@ -73,6 +73,11 @@ jobs:
             -no-shutdown > build/qemu-serial.log 2>&1
           qemu_status=$?
           set -e
+          if ! grep -Fq "UNIVERSEOS: physical memory self-test passed" build/qemu-serial.log; then
+            cat build/qemu-serial.log
+            echo "ERROR: UniverseOS physical memory self-test did not pass."
+            exit 1
+          fi
           if ! grep -Fq "UNIVERSEOS_BOOT_OK" build/qemu-serial.log; then
             cat build/qemu-serial.log
             echo "ERROR: UniverseOS boot marker was not observed in QEMU (exit code: $qemu_status)."
