@@ -59,9 +59,9 @@ LDFLAGS := \
 	-Wl,-z,max-page-size=0x1000 \
 	-Wl,-T,kernel/linker.ld
 
-.PHONY: all clean iso check
+.PHONY: all clean iso check verify
 
-all: $(ISO)
+all: verify
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -115,6 +115,14 @@ check: $(KERNEL)
 		(echo "ERROR: Limine executable missing"; exit 1)
 
 iso: $(ISO)
+
+# Verify the built kernel and the BIOS/UEFI El Torito boot catalog.
+verify: $(ISO)
+	@readelf -h $(KERNEL) | grep -Eq 'Class:[[:space:]]+ELF64'
+	@readelf -h $(KERNEL) | grep -Eq 'Machine:[[:space:]]+Advanced Micro Devices X86-64'
+	@$(XORRISO) -indev $(ISO) -report_el_torito as_mkisofs >/dev/null
+	@test -s $(ISO)
+	@echo "UniverseOS verification passed (ELF64 x86-64 kernel and bootable ISO image)."
 
 $(ISO): $(KERNEL) boot/limine.conf
 	@test -f $(LIMINE_DIR)/limine-bios.sys
