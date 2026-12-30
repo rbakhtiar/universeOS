@@ -61,15 +61,15 @@ jobs:
       - name: Boot smoke test in QEMU
         run: |
           set +e
-          timeout 15s qemu-system-x86_64 \\
-            -machine q35 \\
-            -m 512M \\
-            -cdrom build/universeOS.iso \\
-            -boot d \\
-            -display none \\
-            -serial stdio \\
-            -monitor none \\
-            -no-reboot \\
+          timeout 15s qemu-system-x86_64 \
+            -machine q35 \
+            -m 512M \
+            -cdrom build/universeOS.iso \
+            -boot d \
+            -display none \
+            -serial stdio \
+            -monitor none \
+            -no-reboot \
             -no-shutdown > build/qemu-serial.log 2>&1
           qemu_status=$?
           set -e
