@@ -1,0 +1,47 @@
+require "tmpdir"
+require "fileutils"
+require "json"
+require "open3"
+require "rbconfig"
+
+root = File.expand_path("../..", __dir__)
+manifest_script = File.join(root, "tools/release/manifest.rb")
+verify_script = File.join(root, "tools/release/verify.rb")
+
+def run_ruby(script, *args, chdir:)
+  Open3.capture3(RbConfig.ruby, script, *args, chdir: chdir)
+end
+
+Dir.mktmpdir("universeos-release-test-") do |tmp|
+  iso = File.join(tmp, "UniverseOS.iso")
+  File.binwrite(iso, "UniverseOS test image\n" * 128)
+
+  stdout, stderr, status = run_ruby(manifest_script, iso, chdir: tmp)
+  abort "Manifest generation failed:\n#{stdout}\n#{stderr}" unless status.success?
+
+  manifest = File.join(tmp, "dist", "UniverseOS.manifest.json")
+  stdout, stderr, status = run_ruby(verify_script, manifest, chdir: tmp)
+  abort "Valid release was rejected:\n#{stdout}\n#{stderr}" unless status.success?
+
+  File.open(iso, "ab") { |file| file.write("tamper") }
+  _stdout, _stderr, status = run_ruby(verify_script, manifest, chdir: tmp)
+  abort "Tampered artifact was accepted." if status.success?
+
+  malicious = JSON.parse(File.read(manifest))
+  malicious["artifact"] = "../outside.iso"
+  File.write(manifest, JSON.pretty_generate(malicious))
+  _stdout, _stderr, status = run_ruby(verify_script, manifest, chdir: tmp)
+  abort "Path traversal artifact was accepted." if status.success?
+
+  malicious["artifact"] = "UniverseOS.iso"
+  malicious["sha256"] = "not-a-digest"
+  File.write(manifest, JSON.pretty_generate(malicious))
+  _stdout, _stderr, status = run_ruby(verify_script, manifest, chdir: tmp)
+  abort "Malformed digest was accepted." if status.success?
+end
+
+puts "UNIVERSEOS RELEASE TESTS PASSED"
+puts "- valid manifest accepted"
+puts "- modified artifact rejected"
+puts "- path traversal rejected"
+puts "- malformed SHA-256 rejected"
