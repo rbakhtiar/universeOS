@@ -121,17 +121,16 @@ namespace Serial {
 // ---------------- COLOR PALETTE ----------------
 
 namespace Color {
-    constexpr uint32_t BACKGROUND = 0x071A13;
-    constexpr uint32_t PANEL      = 0x10271D;
-    constexpr uint32_t WINDOW     = 0x10251C;
-    constexpr uint32_t TITLEBAR   = 0x193D2E;
-    constexpr uint32_t EMERALD    = 0x00D6A0;
-    constexpr uint32_t WHITE      = 0xEAF4ED;
-    constexpr uint32_t MUTED      = 0x789688;
-    constexpr uint32_t GOLD       = 0xD6B66F;
-    constexpr uint32_t RED        = 0xD85C5C;
-    constexpr uint32_t INPUT      = 0x091A13;
-    constexpr uint32_t SHADOW     = 0x030A07;
+    constexpr uint32_t BACKGROUND = 0x0A101B;
+    constexpr uint32_t PANEL      = 0x121C2B;
+    constexpr uint32_t WINDOW     = 0x111B29;
+    constexpr uint32_t TITLEBAR   = 0x1C2B3D;
+    constexpr uint32_t WHITE      = 0xEEF1F6;
+    constexpr uint32_t MUTED      = 0x98A4B5;
+    constexpr uint32_t GOLD       = 0xD6B36A;
+    constexpr uint32_t RED        = 0xB85F63;
+    constexpr uint32_t INPUT      = 0x0A121E;
+    constexpr uint32_t SHADOW     = 0x050910;
 }
 
 // ---------------- GRAPHICS ----------------
@@ -176,7 +175,7 @@ namespace Graphics {
     }
 
     static void rect(int x, int y, int w, int h, uint32_t color) {
-        if (w <= 0 || h <= 0)
+        if (!fb || w <= 0 || h <= 0)
             return;
 
         int x1 = x < 0 ? 0 : x;
@@ -190,6 +189,41 @@ namespace Graphics {
         for (int py = y1; py < y2; py++)
             for (int px = x1; px < x2; px++)
                 pixel(px, py, color);
+    }
+
+    static uint32_t read_pixel(int x, int y) {
+        if (!fb || x < 0 || y < 0 ||
+            (uint64_t)x >= width || (uint64_t)y >= height)
+            return 0;
+
+        volatile const uint32_t* buffer =
+            static_cast<volatile const uint32_t*>(fb->address);
+
+        return buffer[(uint64_t)y * (pitch / 4) + (uint64_t)x];
+    }
+
+    static void gradient_v(
+        int x, int y, int w, int h,
+        uint32_t top, uint32_t bottom
+    ) {
+        if (w <= 0 || h <= 0)
+            return;
+
+        for (int row = 0; row < h; ++row) {
+            uint32_t color = top;
+
+            if (h > 1) {
+                uint32_t r = (((top >> 16) & 0xFF) * (h - 1 - row) +
+                              ((bottom >> 16) & 0xFF) * row) / (h - 1);
+                uint32_t g = (((top >> 8) & 0xFF) * (h - 1 - row) +
+                              ((bottom >> 8) & 0xFF) * row) / (h - 1);
+                uint32_t b = ((top & 0xFF) * (h - 1 - row) +
+                              (bottom & 0xFF) * row) / (h - 1);
+                color = (r << 16) | (g << 8) | b;
+            }
+
+            rect(x, y + row, w, 1, color);
+        }
     }
 
     static void outline(int x, int y, int w, int h, uint32_t color) {
@@ -467,6 +501,7 @@ namespace Mouse {
     static bool left = false;
     static bool right = false;
     static bool middle = false;
+    static bool moved = false;
 
     static uint8_t packet[3] = {};
     static int index = 0;
@@ -489,17 +524,18 @@ namespace Mouse {
 
         uint8_t flags = packet[0];
 
+        // Overflowed PS/2 packets are invalid and must not move the pointer.
         if (flags & 0xC0)
             return false;
 
-        int dx = (int8_t)packet[1];
-        int dy = (int8_t)packet[2];
+        int dx = static_cast<int8_t>(packet[1]);
+        int dy = static_cast<int8_t>(packet[2]);
 
         int old_x = x;
         int old_y = y;
-
         bool old_left = left;
         bool old_right = right;
+        bool old_middle = middle;
 
         x += dx;
         y -= dy;
@@ -517,15 +553,105 @@ namespace Mouse {
         right = (flags & 2) != 0;
         middle = (flags & 4) != 0;
 
-        return old_x != x || old_y != y ||
-               old_left != left || old_right != right;
+        moved = old_x != x || old_y != y;
+
+        return moved || old_left != left ||
+               old_right != right || old_middle != middle;
+    }
+}
+
+// ---------------- POINTER CURSOR ----------------
+
+namespace Cursor {
+
+    constexpr int WIDTH = 14;
+    constexpr int HEIGHT = 18;
+
+    static const char* const shape[HEIGHT] = {
+        "B.............",
+        "BB............",
+        "BWB...........",
+        "BWWB..........",
+        "BWWWB.........",
+        "BWWWWB........",
+        "BWWWWWB.......",
+        "BWWWWGWB......",
+        "BWWWWWWB......",
+        "BWWWWWWWB.....",
+        "BWWWWWWWWB....",
+        "BWWWWWWWWWB...",
+        "BWWWWBBBBBB...",
+        "BWWB..........",
+        "BB.BB.........",
+        "B...BB........",
+        ".....BB.......",
+        "......B......."
+    };
+
+    static uint32_t saved[HEIGHT][WIDTH] = {};
+    static int saved_x = 0;
+    static int saved_y = 0;
+    static int saved_width = 0;
+    static int saved_height = 0;
+    static bool visible = false;
+
+    static void erase() {
+        if (!visible)
+            return;
+
+        for (int row = 0; row < saved_height; ++row) {
+            for (int col = 0; col < saved_width; ++col) {
+                Graphics::pixel(saved_x + col, saved_y + row,
+                                saved[row][col]);
+            }
+        }
+
+        visible = false;
     }
 
     static void draw() {
-        Graphics::rect(x, y, 2, 16, Color::WHITE);
-        Graphics::rect(x, y, 10, 2, Color::WHITE);
-        Graphics::rect(x + 2, y + 5, 6, 2, Color::WHITE);
-        Graphics::rect(x + 4, y + 9, 4, 2, Color::WHITE);
+        if (visible)
+            erase();
+
+        saved_x = Mouse::x;
+        saved_y = Mouse::y;
+        saved_width = 0;
+        saved_height = 0;
+
+        for (int row = 0; row < HEIGHT; ++row) {
+            int py = saved_y + row;
+            if (py < 0 || (uint64_t)py >= Graphics::height)
+                continue;
+
+            for (int col = 0; col < WIDTH; ++col) {
+                int px = saved_x + col;
+                if (px < 0 || (uint64_t)px >= Graphics::width)
+                    continue;
+
+                saved[row][col] = Graphics::read_pixel(px, py);
+                if (col + 1 > saved_width)
+                    saved_width = col + 1;
+                if (row + 1 > saved_height)
+                    saved_height = row + 1;
+            }
+        }
+
+        for (int row = 0; row < HEIGHT; ++row) {
+            for (int col = 0; col < WIDTH; ++col) {
+                uint32_t color = 0;
+
+                switch (shape[row][col]) {
+                    case 'B': color = 0x070B12; break;
+                    case 'W': color = 0xF4F2EC; break;
+                    case 'G': color = Color::GOLD; break;
+                    default: continue;
+                }
+
+                Graphics::pixel(saved_x + col, saved_y + row, color);
+            }
+        }
+
+        visible = true;
     }
 }
 
@@ -541,6 +667,7 @@ namespace Desktop {
 
     static bool window_open = true;
     static bool dragging = false;
+    static bool left_was_down = false;
     static bool input_focused = true;
 
     static int drag_x = 0;
@@ -576,47 +703,97 @@ namespace Desktop {
         if (wy < 36) wy = 36;
     }
 
+    static void draw_raven_mark(int x, int y) {
+        static const char* const mark[22] = {
+            "..............####....",
+            ".............#######..",
+            "............#########.",
+            "...........#######....",
+            "...........#######....",
+            "..........########....",
+            ".........##########...",
+            "........###########...",
+            ".......############...",
+            "......#############...",
+            ".....#############....",
+            "....##############....",
+            "...#############......",
+            "..############........",
+            ".############.........",
+            ".##########............",
+            "..####.####............",
+            "........##.............",
+            ".........###...........",
+            "..........###..........",
+            "...........##..........",
+            "......................"
+        };
+
+        for (int row = 0; row < 22; ++row) {
+            for (int col = 0; col < 22; ++col) {
+                if (mark[row][col] == '#')
+                    Graphics::pixel(x + col, y + row, Color::GOLD);
+            }
+        }
+
+        Graphics::pixel(x + 17, y + 4, 0x101A28);
+    }
+
     static void draw_background() {
-        Graphics::rect(0, 0,
-                       (int)Graphics::width,
-                       (int)Graphics::height,
-                       Color::BACKGROUND);
+        const int screen_w = (int)Graphics::width;
+        const int screen_h = (int)Graphics::height;
 
-        // Top bar.
-        Graphics::rect(0, 0, (int)Graphics::width, 36, Color::PANEL);
+        Graphics::gradient_v(
+            0, 0, screen_w, screen_h,
+            0x142136, 0x080D17
+        );
 
-        Graphics::rect(15, 12, 12, 12, Color::EMERALD);
+        // Restrained midnight top bar with a fine gold divider.
+        Graphics::gradient_v(
+            0, 0, screen_w, 36,
+            0x22344A, 0x111B2A
+        );
+        Graphics::rect(0, 35, screen_w, 1, Color::GOLD);
 
-        Graphics::text(36, 14, "UNIVERSEOS", Color::WHITE);
+        draw_raven_mark(10, 7);
+        Graphics::text(40, 14, "UNIVERSEOS", Color::WHITE);
 
         Graphics::text(
-            (int)Graphics::width - 115,
+            screen_w - 115,
             14,
             "KERNEL",
             Color::MUTED
         );
 
-        // Dock.
+        // The dock uses one quiet gradient and a single metallic accent.
         int dock_width = 220;
-        int dock_x = ((int)Graphics::width - dock_width) / 2;
-        int dock_y = (int)Graphics::height - 52;
+        int dock_x = (screen_w - dock_width) / 2;
+        int dock_y = screen_h - 52;
 
-        Graphics::rect(
-            0,
-            (int)Graphics::height - 62,
-            (int)Graphics::width,
-            62,
-            Color::PANEL
+        Graphics::gradient_v(
+            0, screen_h - 62, screen_w, 62,
+            0x101A29, 0x080E18
         );
 
-        Graphics::rect(dock_x, dock_y, dock_width, 40, 0x18392B);
-        Graphics::outline(dock_x, dock_y, dock_width, 40, 0x315B45);
+        Graphics::gradient_v(
+            dock_x, dock_y, dock_width, 40,
+            0x27384D, 0x121D2C
+        );
+        Graphics::outline(dock_x, dock_y, dock_width, 40, 0x46556B);
+        Graphics::rect(dock_x + 1, dock_y + 1, dock_width - 2, 1,
+                       Color::GOLD);
 
-        Graphics::rect(dock_x + 15, dock_y + 10, 20, 20, Color::EMERALD);
-        Graphics::rect(dock_x + 53, dock_y + 10, 20, 20, Color::GOLD);
-        Graphics::rect(dock_x + 91, dock_y + 10, 20, 20, Color::WHITE);
-        Graphics::rect(dock_x + 129, dock_y + 10, 20, 20, 0x557CA1);
-        Graphics::rect(dock_x + 167, dock_y + 10, 20, 20, 0x9C77A8);
+        // Simple, consistent launcher marks rather than bright toy-like tiles.
+        Graphics::outline(dock_x + 16, dock_y + 10, 20, 20, Color::GOLD);
+        Graphics::rect(dock_x + 23, dock_y + 17, 6, 6, Color::GOLD);
+        Graphics::outline(dock_x + 54, dock_y + 10, 20, 20, Color::MUTED);
+        Graphics::rect(dock_x + 61, dock_y + 17, 6, 6, Color::MUTED);
+        Graphics::outline(dock_x + 92, dock_y + 10, 20, 20, Color::MUTED);
+        Graphics::rect(dock_x + 98, dock_y + 17, 8, 6, Color::MUTED);
+        Graphics::outline(dock_x + 130, dock_y + 10, 20, 20, Color::MUTED);
+        Graphics::rect(dock_x + 138, dock_y + 13, 4, 14, Color::MUTED);
+        Graphics::outline(dock_x + 168, dock_y + 10, 20, 20, Color::MUTED);
+        Graphics::rect(dock_x + 174, dock_y + 17, 8, 6, Color::MUTED);
     }
 
     static void draw_window() {
@@ -624,11 +801,15 @@ namespace Desktop {
             return;
 
         Graphics::rect(wx + 5, wy + 5, WW, WH, Color::SHADOW);
-        Graphics::rect(wx, wy, WW, WH, Color::WINDOW);
-        Graphics::outline(wx, wy, WW, WH, 0x315B45);
+        Graphics::gradient_v(
+            wx, wy, WW, WH,
+            0x172539, 0x0D1522
+        );
+        Graphics::outline(wx, wy, WW, WH, 0x40516A);
 
         // Window title bar.
-        Graphics::rect(wx, wy, WW, 32, Color::TITLEBAR);
+        Graphics::gradient_v(wx, wy, WW, 32, 0x2A3D55, 0x1A293C);
+        Graphics::rect(wx, wy + 31, WW, 1, Color::GOLD);
 
         Graphics::text(
             wx + 13,
@@ -645,7 +826,7 @@ namespace Desktop {
             wx + 18,
             wy + 52,
             "WELCOME TO UNIVERSEOS",
-            Color::EMERALD,
+            Color::GOLD,
             2
         );
 
@@ -680,7 +861,7 @@ namespace Desktop {
         Graphics::outline(
             wx + 16, wy + 153,
             WW - 32, 32,
-            input_focused ? Color::EMERALD : Color::MUTED
+            input_focused ? Color::GOLD : Color::MUTED
         );
 
         Graphics::text(
@@ -705,19 +886,76 @@ namespace Desktop {
         );
     }
 
+    // Keep a save-under copy of only the window rectangle. Moving, closing or
+    // updating the window restores/repaints this area instead of redrawing the
+    // entire framebuffer.
+    static constexpr int WINDOW_SAVE_W = WW + 5;
+    static constexpr int WINDOW_SAVE_H = WH + 5;
+    static uint32_t window_under[WINDOW_SAVE_H][WINDOW_SAVE_W] = {};
+    static int window_under_x = 0;
+    static int window_under_y = 0;
+    static bool window_under_valid = false;
+
+    static void restore_window_under() {
+        if (!window_under_valid)
+            return;
+
+        for (int row = 0; row < WINDOW_SAVE_H; ++row) {
+            for (int col = 0; col < WINDOW_SAVE_W; ++col) {
+                Graphics::pixel(window_under_x + col,
+                                window_under_y + row,
+                                window_under[row][col]);
+            }
+        }
+
+        window_under_valid = false;
+    }
+
+    static void capture_window_under() {
+        window_under_x = wx;
+        window_under_y = wy;
+
+        for (int row = 0; row < WINDOW_SAVE_H; ++row) {
+            for (int col = 0; col < WINDOW_SAVE_W; ++col) {
+                window_under[row][col] =
+                    Graphics::read_pixel(wx + col, wy + row);
+            }
+        }
+
+        window_under_valid = true;
+    }
+
+    static void draw_window_layer() {
+        if (!window_open)
+            return;
+
+        capture_window_under();
+        draw_window();
+    }
+
+    static void redraw_window_layer() {
+        if (!window_open)
+            return;
+
+        restore_window_under();
+        draw_window_layer();
+    }
+
     static void render() {
         draw_background();
-        draw_window();
-        Mouse::draw();
+        if (window_open)
+            draw_window_layer();
     }
 
     static void open_window() {
         window_open = true;
         dragging = false;
         set_status("WINDOW OPENED");
+        draw_window_layer();
     }
 
     static void close_window() {
+        restore_window_under();
         window_open = false;
         dragging = false;
         set_status("WINDOW CLOSED");
@@ -726,19 +964,24 @@ namespace Desktop {
     static void mouse_event() {
         int mx = Mouse::x;
         int my = Mouse::y;
+        bool left_pressed = Mouse::left && !left_was_down;
+        left_was_down = Mouse::left;
 
         int dock_x = ((int)Graphics::width - 220) / 2;
         int dock_y = (int)Graphics::height - 52;
 
-        if (!window_open && Mouse::left &&
-            inside(mx, my, dock_x + 15, dock_y + 10, 20, 20)) {
+        if (left_pressed && !window_open &&
+            inside(mx, my, dock_x + 16, dock_y + 10, 20, 20)) {
             open_window();
         }
 
-        if (!window_open)
+        if (!window_open) {
+            if (!Mouse::left)
+                dragging = false;
             return;
+        }
 
-        if (Mouse::left && !dragging) {
+        if (left_pressed) {
             if (inside(mx, my, wx + WW - 29, wy + 4, 24, 24)) {
                 close_window();
                 return;
@@ -749,11 +992,16 @@ namespace Desktop {
                 drag_x = mx - wx;
                 drag_y = my - wy;
             } else if (inside(mx, my, wx, wy, WW, WH)) {
-                input_focused = inside(
+                bool next_focus = inside(
                     mx, my,
                     wx + 16, wy + 153,
                     WW - 32, 32
                 );
+
+                if (next_focus != input_focused) {
+                    input_focused = next_focus;
+                    redraw_window_layer();
+                }
             }
         }
 
@@ -761,6 +1009,9 @@ namespace Desktop {
             dragging = false;
 
         if (dragging) {
+            int old_wx = wx;
+            int old_wy = wy;
+
             wx = mx - drag_x;
             wy = my - drag_y;
 
@@ -774,6 +1025,9 @@ namespace Desktop {
             if (wy < 36) wy = 36;
             if (wx > max_x) wx = max_x;
             if (wy > max_y) wy = max_y;
+
+            if (wx != old_wx || wy != old_wy)
+                redraw_window_layer();
         }
     }
 
@@ -796,6 +1050,7 @@ namespace Desktop {
             }
 
             set_status("TEXT EDITED");
+            redraw_window_layer();
             return;
         }
 
@@ -803,6 +1058,7 @@ namespace Desktop {
             set_status("ENTER PRESSED");
             input_length = 0;
             input[0] = 0;
+            redraw_window_layer();
             return;
         }
 
@@ -811,35 +1067,48 @@ namespace Desktop {
             input[input_length++] = c;
             input[input_length] = 0;
             set_status("KEYBOARD INPUT RECEIVED");
+            redraw_window_layer();
         }
     }
 }
 
 // ---------------- INPUT POLLING ----------------
 
-static bool poll_input() {
-    bool changed = false;
+static void poll_input() {
+    bool pointer_needs_redraw = false;
 
-    while (inb(PS2::STATUS) & 1) {
+    for (;;) {
         uint8_t status = inb(PS2::STATUS);
+        if (!(status & 1))
+            break;
+
         uint8_t value = inb(PS2::DATA);
 
         if (status & 0x20) {
             if (Mouse::process(value)) {
+                if (!pointer_needs_redraw) {
+                    Cursor::erase();
+                    pointer_needs_redraw = true;
+                }
+
                 Desktop::mouse_event();
-                changed = true;
             }
         } else {
             char c = Keyboard::process(value);
 
             if (c) {
+                if (!pointer_needs_redraw) {
+                    Cursor::erase();
+                    pointer_needs_redraw = true;
+                }
+
                 Desktop::keyboard_event(c);
-                changed = true;
             }
         }
     }
 
-    return changed;
+    if (pointer_needs_redraw)
+        Cursor::draw();
 }
 
 // ---------------- KERNEL ENTRY ----------------
@@ -886,16 +1155,13 @@ extern "C" void kernel_main() {
 
     Serial::print("UNIVERSEOS_BOOT_OK\n");
 
-    // Draw the desktop once.
+    // Draw the base desktop once; subsequent updates are confined to the
+    // pointer rectangle or the window's save-under rectangle.
     Desktop::render();
+    Cursor::draw();
 
-    // Dirty-rendering loop.
-    // No full-screen redraw while the system is idle.
     for (;;) {
-        if (poll_input()) {
-            Desktop::render();
-        }
-
+        poll_input();
         cpu_pause();
     }
 }
