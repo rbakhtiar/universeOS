@@ -23,9 +23,17 @@ Dir.mktmpdir("universeos-release-test-") do |tmp|
   stdout, stderr, status = run_ruby(verify_script, manifest, chdir: tmp)
   abort "Valid release was rejected:\n#{stdout}\n#{stderr}" unless status.success?
 
-  File.open(iso, "ab") { |file| file.write("tamper") }
+  original = File.binread(iso)
+  File.binwrite(iso, original + "tamper")
   _stdout, _stderr, status = run_ruby(verify_script, manifest, chdir: tmp)
-  abort "Tampered artifact was accepted." if status.success?
+  abort "Size-mismatched artifact was accepted." if status.success?
+
+  File.binwrite(iso, original)
+  changed = original.dup
+  changed.setbyte(0, changed.getbyte(0) ^ 0x01)
+  File.binwrite(iso, changed)
+  _stdout, _stderr, status = run_ruby(verify_script, manifest, chdir: tmp)
+  abort "Same-size SHA-256 mismatch was accepted." if status.success?
 
   malicious = JSON.parse(File.read(manifest))
   malicious["artifact"] = "../outside.iso"
@@ -42,6 +50,6 @@ end
 
 puts "UNIVERSEOS RELEASE TESTS PASSED"
 puts "- valid manifest accepted"
-puts "- modified artifact rejected"
+puts "- size-mismatched artifact rejected\n- same-size SHA-256 mismatch rejected"
 puts "- path traversal rejected"
 puts "- malformed SHA-256 rejected"
