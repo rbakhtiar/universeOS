@@ -26,7 +26,7 @@ The current kernel includes:
 | ARM / AArch64 boards, including Rockchip | Not yet ported or validated |
 | Any named OEM model | No compatibility claim until tested on that exact model |
 
-The successful QEMU test verifies that the current x86-64 ISO initializes the physical page-frame allocator, passes its allocation/release self-test, and reaches the kernel initialization marker in the CI virtual machine. The allocator returns physical addresses only; virtual mapping, a kernel heap, SMP-safe locking and full virtual-memory management are not yet implemented. The test does not validate every peripheral, sleep state, firmware configuration, installation flow, or production workload.
+The successful QEMU test verifies that the current x86-64 ISO initializes the physical page-frame allocator, passes its alignment/uniqueness/allocation/release checks (including rejection of invalid and duplicate frees), and reaches the kernel initialization marker in the CI virtual machine. The allocator returns physical addresses only; virtual mapping, a kernel heap, SMP-safe locking and full virtual-memory management are not yet implemented. The test does not validate every peripheral, sleep state, firmware configuration, installation flow, or production workload.
 
 ## Build requirements
 
@@ -82,7 +82,7 @@ UNIVERSEOS_BOOT_OK
 
 ## Continuous integration
 
-The GitHub Actions workflow builds the kernel and ISO, verifies the ELF and ISO boot catalog, and runs a QEMU boot smoke test. The successful run on 30 December 2026 is [Build UniverseOS run #204](https://github.com/rbakhtiar/universeOS/actions/runs/52702844612). The workflow uploaded the `universeOS-ISO` artifact.
+The GitHub Actions workflow builds the kernel and ISO, verifies the ELF and ISO boot catalog, and runs a QEMU boot smoke test. The latest verified run on 30 December 2026 is [Build UniverseOS run #212](https://github.com/rbakhtiar/universeOS/actions/runs/52705033863). It built and verified the image, booted it in QEMU, required the physical memory allocator self-test marker and uploaded the `universeOS-ISO` artifact.
 
 ## Engineering boundaries and next work
 
