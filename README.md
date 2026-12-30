@@ -17,6 +17,8 @@ The current kernel includes:
 - PS/2 mouse initialization that checks device acknowledgements and retries explicit resend requests.
 - Bounded input polling, preventing a continuously busy controller from monopolizing the kernel loop.
 - Framebuffer channel conversion based on the masks reported by Limine, rather than assuming one fixed RGB/BGR byte order.
+- Framebuffer rectangle fills clip using widened coordinates, reject overlapping channel masks, and convert each fill color once per scanline operation.
+- Release manifests are checked for safe artifact names and well-formed SHA-256 digests before integrity verification.
 - A dark navy and muted-gold desktop palette with a small raven mark in the top bar.
 - A small `no_std` Rust helper component.
 - A Limine memory-map-backed physical page-frame allocator (4 KiB frames, bitmap-managed, up to 32 GiB address range).
@@ -74,6 +76,14 @@ bash scripts/build.sh
 ```
 
 The release wrapper uses the same GCC/G++/NASM/Rust toolchain as the Makefile and writes the verified ISO and manifest to `dist/`.
+
+Run the release-manifest regression tests independently:
+
+```sh
+ruby tools/release/test_release.rb
+```
+
+These tests verify that a valid release passes, while a modified ISO, path-traversal artifact name, or malformed SHA-256 value is rejected.
 
 ## Run in QEMU
 
