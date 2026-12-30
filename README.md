@@ -11,6 +11,10 @@ The current kernel includes:
 - Limine-based x86-64 boot entry and a freestanding C++20 kernel.
 - Framebuffer initialization and a basic graphical desktop/window demonstration.
 - Basic PS/2 keyboard and mouse polling.
+- A conventional arrow pointer with a dark outline and restrained gold detail.
+- Save-under pointer rendering: ordinary mouse movement updates only the cursor rectangle, not the full screen.
+- Window save-under rendering: window dragging and text/focus changes repaint the window region rather than flashing the whole desktop.
+- A dark navy and muted-gold desktop palette with a small raven mark in the top bar.
 - A small `no_std` Rust helper component.
 - A Limine memory-map-backed physical page-frame allocator (4 KiB frames, bitmap-managed, up to 32 GiB address range).
 - A boot-time allocator self-test covering allocation, uniqueness, alignment and release of three physical frames.
@@ -82,7 +86,7 @@ UNIVERSEOS_BOOT_OK
 
 ## Continuous integration
 
-The GitHub Actions workflow builds the kernel and ISO, verifies the ELF and ISO boot catalog, and runs a QEMU boot smoke test. The latest verified run on 30 December 2026 is [Build UniverseOS run #212](https://github.com/rbakhtiar/universeOS/actions/runs/52705033863). It built and verified the image, booted it in QEMU, required the physical memory allocator self-test marker and uploaded the `universeOS-ISO` artifact.
+The GitHub Actions workflow builds the kernel and ISO, verifies the ELF and ISO boot catalog, and runs a QEMU boot smoke test. The latest verified run on 30 December 2026 is [Build UniverseOS run #214](https://github.com/rbakhtiar/universeOS/actions/runs/52714534503). It built and verified the x86-64 image, booted it in QEMU, required the physical memory allocator self-test marker and uploaded the `universeOS-ISO` artifact. This confirms the kernel builds and boots in QEMU; interactive mouse behavior still needs a hands-on test in the graphical emulator and on the selected physical device.
 
 ## Engineering boundaries and next work
 
