@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <limine.h>
+#include "pmm.hpp"
 
 // ============================================================
 // UNIVERSEOS KERNEL
@@ -32,6 +33,18 @@ static volatile uint64_t base_revision[3] = {
 USED SECTION(".limine_requests")
 static volatile struct limine_framebuffer_request framebuffer_request = {
     .id = LIMINE_FRAMEBUFFER_REQUEST,
+    .revision = 0
+};
+
+// Request the firmware memory map so the kernel can build its first page-frame allocator.
+USED SECTION(".limine_requests")
+static volatile struct limine_memmap_request memory_map_request = {
+    .id = {
+        0xc7b1dd30df4c8b88,
+        0x0a82e883a194f07b,
+        0x67cf3d9d378a806f,
+        0xe304acdfc50c3c62
+    },
     .revision = 0
 };
 
@@ -91,6 +104,17 @@ namespace Serial {
 
         for (size_t i = 0; message[i]; ++i)
             put(message[i]);
+    }
+
+    static void print_u64(uint64_t value) {
+        char digits[21];
+        size_t count = 0;
+        do {
+            digits[count++] = static_cast<char>('0' + (value % 10));
+            value /= 10;
+        } while (value != 0 && count < sizeof(digits));
+        while (count > 0)
+            put(digits[--count]);
     }
 }
 
@@ -824,6 +848,29 @@ extern "C" void kernel_main() {
 
     Serial::initialize();
     Serial::print("UNIVERSEOS: kernel entry\n");
+
+    if (!memory_map_request.response ||
+        !PhysicalMemory::initialize(memory_map_request.response)) {
+        Serial::print("UNIVERSEOS: physical memory map unavailable\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+
+    Serial::print("UNIVERSEOS: physical memory manager initialized\n");
+    Serial::print("UNIVERSEOS: usable pages=");
+    Serial::print_u64(PhysicalMemory::usable_page_count());
+    Serial::print(" free pages=");
+    Serial::print_u64(PhysicalMemory::free_page_count());
+    Serial::print("\n");
+
+    if (!PhysicalMemory::self_test()) {
+        Serial::print("UNIVERSEOS: physical memory self-test failed\n");
+        for (;;) {
+            cpu_pause();
+        }
+    }
+    Serial::print("UNIVERSEOS: physical memory self-test passed\n");
 
     if (!Graphics::initialize()) {
         Serial::print("UNIVERSEOS: framebuffer initialization failed\n");
