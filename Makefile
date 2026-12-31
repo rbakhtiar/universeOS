@@ -17,11 +17,13 @@ LIMINE_HEADER := $(INCLUDE)/limine.h
 KERNEL := $(BUILD)/kernel.elf
 ISO    := $(BUILD)/universeOS.iso
 
-CPP_SRC  := kernel/kernel.cpp kernel/arch/x86_64/cpu.cpp
+CPP_SRC  := kernel/kernel.cpp
+CPU_SRC  := kernel/arch/x86_64/cpu.cpp
 ASM_SRC  := kernel/arch.asm
 RUST_SRC := kernel/rust_core.rs
 
 CPP_OBJ  := $(BUILD)/kernel.o
+CPU_OBJ  := $(BUILD)/cpu.o
 ASM_OBJ  := $(BUILD)/arch.o
 RUST_OBJ := $(BUILD)/rust_core.o
 
@@ -84,6 +86,9 @@ $(LIMINE_HEADER): | $(INCLUDE)
 $(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/pmm.hpp kernel/arch/x86_64/cpu.hpp $(LIMINE_HEADER) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(CPP_SRC) -o $(CPP_OBJ)
 
+$(CPU_OBJ): $(CPU_SRC) kernel/arch/x86_64/cpu.hpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c $(CPU_SRC) -o $(CPU_OBJ)
+
 $(ASM_OBJ): $(ASM_SRC) | $(BUILD)
 	$(NASM) -f elf64 $(ASM_SRC) -o $(ASM_OBJ)
 
@@ -94,9 +99,10 @@ $(RUST_OBJ): $(RUST_SRC) | $(BUILD)
 		$(RUST_SRC) \
 		-o $(RUST_OBJ)
 
-$(KERNEL): $(CPP_OBJ) $(ASM_OBJ) $(RUST_OBJ)
+$(KERNEL): $(CPP_OBJ) $(CPU_OBJ) $(ASM_OBJ) $(RUST_OBJ)
 	$(CXX) $(LDFLAGS) \
 		$(CPP_OBJ) \
+		$(CPU_OBJ) \
 		$(ASM_OBJ) \
 		$(RUST_OBJ) \
 		-lgcc \
