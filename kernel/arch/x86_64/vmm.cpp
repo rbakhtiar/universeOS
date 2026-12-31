@@ -178,7 +178,8 @@ bool self_test() {
     if (!ready)
         return false;
     constexpr uint64_t test_virtual = 0x0000400000000000ULL;
-    if (translate(test_virtual, *new uint64_t(0)))
+    uint64_t existing = 0;
+    if (translate(test_virtual, existing))
         return false;
 
     const uint64_t frame = PhysicalMemory::allocate_page();
