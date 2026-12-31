@@ -1274,6 +1274,11 @@ extern "C" void kernel_main() {
         Serial::print("UNIVERSEOS: CPUID discovery unavailable\n");
         for (;;) cpu_pause();
     }
+    if (!CPU::self_test()) {
+        Serial::print("UNIVERSEOS: CPU discovery self-test failed\\n");
+        for (;;) cpu_pause();
+    }
+    Serial::print("UNIVERSEOS: CPU discovery self-test passed\\n");
     if (!IDT::initialize()) {
         Serial::print("UNIVERSEOS: IDT initialization failed\n");
         for (;;) cpu_pause();
@@ -1297,6 +1302,14 @@ extern "C" void kernel_main() {
     Serial::print(cpu.has_nx ? "yes" : "no");
     Serial::print(" SSE2=");
     Serial::print(cpu.has_sse2 ? "yes" : "no");
+    Serial::print(" AVX-hardware=");
+    Serial::print(cpu.has_avx_hardware ? "yes" : "no");
+    Serial::print(" AVX-usable=");
+    Serial::print(cpu.has_avx ? "yes" : "no");
+    Serial::print(" SMEP=");
+    Serial::print(cpu.has_smep ? "yes" : "no");
+    Serial::print(" SMAP=");
+    Serial::print(cpu.has_smap ? "yes" : "no");
     Serial::print("\n");
 
     if (!memory_map_request.response ||
