@@ -1353,30 +1353,7 @@ extern "C" void kernel_main() {
     Serial::print("UNIVERSEOS: exception IDT installed\n");
 
 
-    if (rsdp_request.response && rsdp_request.response->address &&
-        hhdm_request.response) {
-        // Base revision 3 makes the RSDP address physical. Convert it through
-        // Limine's HHDM before reading the firmware structure.
-        const uint64_t rsdp_physical = static_cast<uint64_t>(
-            reinterpret_cast<uintptr_t>(rsdp_request.response->address));
-        const uint64_t hhdm_offset = hhdm_request.response->offset;
-        if (rsdp_physical <= (~uint64_t{0} - hhdm_offset)) {
-            const auto* rsdp_virtual = reinterpret_cast<const void*>(
-                static_cast<uintptr_t>(rsdp_physical + hhdm_offset));
-            ACPI::RsdpInfo firmware_acpi{};
-            if (ACPI::inspect_rsdp(rsdp_virtual, firmware_acpi)) {
-                Serial::print("UNIVERSEOS: ACPI RSDP validated revision=");
-                Serial::print_u64(firmware_acpi.revision);
-                Serial::print(firmware_acpi.has_xsdt ? " XSDT available\n" : " RSDT available\n");
-            } else {
-                Serial::print("UNIVERSEOS: ACPI RSDP present but invalid\n");
-            }
-        } else {
-            Serial::print("UNIVERSEOS: ACPI RSDP address overflow\\n");
-        }
-    } else {
-        Serial::print("UNIVERSEOS: ACPI RSDP or HHDM unavailable from bootloader\n");
-    }    const CPU::Information& cpu = CPU::information();
+    const CPU::Information& cpu = CPU::information();
     Serial::print("UNIVERSEOS: CPU vendor=");
     Serial::print(cpu.vendor);
     Serial::print(" family=");
@@ -1435,6 +1412,53 @@ extern "C" void kernel_main() {
         halt_forever();
     }
     Serial::print("UNIVERSEOS: virtual memory self-test passed\n");
+
+    // Base revision 3 returns a physical RSDP address. ACPI reclaimable
+    // memory is not guaranteed to be covered by Limine's HHDM, so temporarily
+    // map the two pages that can contain the bounded (<= 4 KiB) RSDP.
+    if (rsdp_request.response && rsdp_request.response->address) {
+        constexpr uint64_t ACPI_TEMP_VA = 0x0000500000000000ULL;
+        const uint64_t rsdp_physical = static_cast<uint64_t>(
+            reinterpret_cast<uintptr_t>(rsdp_request.response->address));
+        const uint64_t page_base = rsdp_physical & ~(VirtualMemory::PAGE_SIZE - 1);
+        const uint64_t page_offset = rsdp_physical & (VirtualMemory::PAGE_SIZE - 1);
+        bool first_mapped = false;
+        bool second_mapped = false;
+
+        if (page_base <= UINT64_MAX - VirtualMemory::PAGE_SIZE) {
+            first_mapped = VirtualMemory::map_page(
+                ACPI_TEMP_VA, page_base, VirtualMemory::PAGE_PRESENT);
+            if (first_mapped) {
+                second_mapped = VirtualMemory::map_page(
+                    ACPI_TEMP_VA + VirtualMemory::PAGE_SIZE,
+                    page_base + VirtualMemory::PAGE_SIZE,
+                    VirtualMemory::PAGE_PRESENT);
+            }
+        }
+
+        if (first_mapped && second_mapped) {
+            const auto* rsdp_virtual = reinterpret_cast<const void*>(
+                ACPI_TEMP_VA + page_offset);
+            ACPI::RsdpInfo firmware_acpi{};
+            if (ACPI::inspect_rsdp(rsdp_virtual, firmware_acpi)) {
+                Serial::print("UNIVERSEOS: ACPI RSDP validated revision=");
+                Serial::print_u64(firmware_acpi.revision);
+                Serial::print(firmware_acpi.has_xsdt
+                    ? " XSDT available\\n" : " RSDT available\\n");
+            } else {
+                Serial::print("UNIVERSEOS: ACPI RSDP present but invalid\\n");
+            }
+        } else {
+            Serial::print("UNIVERSEOS: ACPI RSDP temporary mapping failed\\n");
+        }
+
+        if (second_mapped)
+            VirtualMemory::unmap_page(ACPI_TEMP_VA + VirtualMemory::PAGE_SIZE);
+        if (first_mapped)
+            VirtualMemory::unmap_page(ACPI_TEMP_VA);
+    } else {
+        Serial::print("UNIVERSEOS: ACPI RSDP unavailable from bootloader\\n");
+    }
 
     if (!KernelHeap::initialize()) {
         Serial::print("UNIVERSEOS: kernel heap initialization failed\n");
