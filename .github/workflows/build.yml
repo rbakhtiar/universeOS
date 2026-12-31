@@ -78,6 +78,7 @@ jobs:
           qemu_status=$?
           set -e
           required_markers=(
+            "UNIVERSEOS: CPU discovery self-test passed"
             "UNIVERSEOS: exception IDT installed"
             "UNIVERSEOS: physical memory self-test passed"
             "UNIVERSEOS: virtual memory self-test passed"
