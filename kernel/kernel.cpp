@@ -74,6 +74,11 @@ static inline void cpu_pause() {
     asm volatile("pause");
 }
 
+[[noreturn]] static void halt_forever() {
+    asm volatile("cli" : : : "memory");
+    for (;;) asm volatile("hlt");
+}
+
 // ---------------- SERIAL DIAGNOSTICS ----------------
 // COM1 output provides a small, machine-readable boot signal for CI and
 // low-level debugging. Writes are bounded so a missing UART cannot hang boot.
@@ -1272,16 +1277,16 @@ extern "C" void kernel_main() {
 
     if (!CPU::initialize()) {
         Serial::print("UNIVERSEOS: CPUID discovery unavailable\n");
-        for (;;) cpu_pause();
+        halt_forever();
     }
     if (!CPU::self_test()) {
         Serial::print("UNIVERSEOS: CPU discovery self-test failed\\n");
-        for (;;) cpu_pause();
+        halt_forever();
     }
     Serial::print("UNIVERSEOS: CPU discovery self-test passed\\n");
     if (!IDT::initialize()) {
         Serial::print("UNIVERSEOS: IDT initialization failed\n");
-        for (;;) cpu_pause();
+        halt_forever();
     }
     Serial::print("UNIVERSEOS: exception IDT installed\n");
     const CPU::Information& cpu = CPU::information();
@@ -1315,9 +1320,7 @@ extern "C" void kernel_main() {
     if (!memory_map_request.response ||
         !PhysicalMemory::initialize(memory_map_request.response)) {
         Serial::print("UNIVERSEOS: physical memory map unavailable\n");
-        for (;;) {
-            cpu_pause();
-        }
+        halt_forever();
     }
 
     Serial::print("UNIVERSEOS: physical memory manager initialized\n");
@@ -1329,41 +1332,37 @@ extern "C" void kernel_main() {
 
     if (!PhysicalMemory::self_test()) {
         Serial::print("UNIVERSEOS: physical memory self-test failed\n");
-        for (;;) {
-            cpu_pause();
-        }
+        halt_forever();
     }
     Serial::print("UNIVERSEOS: physical memory self-test passed\n");
 
     if (!VirtualMemory::initialize()) {
         Serial::print("UNIVERSEOS: virtual memory initialization failed\n");
-        for (;;) cpu_pause();
+        halt_forever();
     }
     Serial::print("UNIVERSEOS: virtual memory manager initialized\n");
     Serial::print("UNIVERSEOS: NX page protection ");
     Serial::print(VirtualMemory::supports_no_execute() ? "enabled\n" : "unavailable\n");
     if (!VirtualMemory::self_test()) {
         Serial::print("UNIVERSEOS: virtual memory self-test failed\n");
-        for (;;) cpu_pause();
+        halt_forever();
     }
     Serial::print("UNIVERSEOS: virtual memory self-test passed\n");
 
     if (!KernelHeap::initialize()) {
         Serial::print("UNIVERSEOS: kernel heap initialization failed\n");
-        for (;;) cpu_pause();
+        halt_forever();
     }
     Serial::print("UNIVERSEOS: kernel heap initialized (16 MiB)\n");
     if (!KernelHeap::self_test()) {
         Serial::print("UNIVERSEOS: kernel heap self-test failed\n");
-        for (;;) cpu_pause();
+        halt_forever();
     }
     Serial::print("UNIVERSEOS: kernel heap self-test passed\n");
 
     if (!Graphics::initialize()) {
         Serial::print("UNIVERSEOS: framebuffer initialization failed\n");
-        for (;;) {
-            cpu_pause();
-        }
+        halt_forever();
     }
 
     Desktop::initialize();
