@@ -74,7 +74,7 @@ bool initialize() {
         // AVX requires CPU support, XSAVE, OSXSAVE and XCR0 XMM/YMM state.
         if (info.has_xsave && info.has_osxsave && info.has_avx_hardware) {
             const uint64_t xcr0 = read_xcr0();
-            info.has_avx = (xcr0 & 0x6) == 0x6;
+            info.has_avx = (xcr0 & 0x7) == 0x7;
         }
     }
 
