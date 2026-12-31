@@ -186,6 +186,20 @@ bool self_test() {
     ok = !deallocate(a, 1) && ok; // A second free must be rejected.
     ok = deallocate(b, PAGE_SIZE + 1) && ok;
     ok = free_bytes() == before && ok;
+
+    // Exercise the allocator's full virtual capacity and exhaustion boundary.
+    auto* full = static_cast<uint8_t*>(allocate(capacity()));
+    if (!full)
+        return false;
+    ok = free_bytes() == 0 && ok;
+    ok = allocate(1) == nullptr && ok;
+    ok = full[0] == 0 && full[capacity() - 1] == 0 && ok;
+    full[0] = 0xA5;
+    full[capacity() - 1] = 0x5A;
+    ok = full[0] == 0xA5 &&
+         full[capacity() - 1] == 0x5A && ok;
+    ok = deallocate(full, capacity()) && ok;
+    ok = free_bytes() == before && ok;
     return ok;
 }
 }

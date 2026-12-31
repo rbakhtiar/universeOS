@@ -46,7 +46,11 @@ uint64_t* table_pointer(uint64_t entry) {
     return static_cast<uint64_t*>(physical_pointer(entry & ADDRESS_MASK));
 }
 
-uint64_t* ensure_child(uint64_t* parent, uint16_t index, bool user) {
+uint64_t* ensure_child(uint64_t* parent, uint16_t index, bool user,
+                        uint64_t* created_frame = nullptr) {
+    if (created_frame)
+        *created_frame = 0;
+
     uint64_t entry = parent[index];
     if (entry & ENTRY_PRESENT) {
         if (entry & ENTRY_HUGE)
@@ -69,7 +73,23 @@ uint64_t* ensure_child(uint64_t* parent, uint16_t index, bool user) {
     parent[index] = (frame & ADDRESS_MASK) | TABLE_FLAGS |
                     (user ? ENTRY_USER : 0);
     asm volatile("mfence" : : : "memory");
+    if (created_frame)
+        *created_frame = frame;
     return child;
+}
+
+// Release a page-table page created by the current map_page transaction.
+// Callers serialize page-table updates; existing tables are never rolled back.
+void rollback_child(uint64_t* parent, uint16_t index, uint64_t frame) {
+    if (frame == 0)
+        return;
+    const uint64_t entry = parent[index];
+    if (!(entry & ENTRY_PRESENT) || (entry & ADDRESS_MASK) != frame)
+        return;
+    if (PhysicalMemory::free_page(frame)) {
+        parent[index] = 0;
+        asm volatile("mfence" : : : "memory");
+    }
 }
 
 bool walk(uint64_t virtual_address, uint64_t*& pml4e,
@@ -173,15 +193,33 @@ bool map_page(uint64_t virtual_address, uint64_t physical_address, uint64_t flag
     const uint16_t i1 = (virtual_address >> 12) & 0x1FF;
 
     const bool user = (flags & PAGE_USER) != 0;
-    auto* pdpt = ensure_child(root_table, i4, user);
-    if (!pdpt) return false;
-    auto* pd = ensure_child(pdpt, i3, user);
-    if (!pd) return false;
-    auto* pt = ensure_child(pd, i2, user);
-    if (!pt) return false;
+    uint64_t created_pdp = 0;
+    uint64_t created_pd = 0;
+    uint64_t created_pt = 0;
 
-    if (pt[i1] & ENTRY_PRESENT)
+    auto* pdpt = ensure_child(root_table, i4, user, &created_pdp);
+    if (!pdpt)
         return false;
+
+    auto* pd = ensure_child(pdpt, i3, user, &created_pd);
+    if (!pd) {
+        rollback_child(root_table, i4, created_pdp);
+        return false;
+    }
+
+    auto* pt = ensure_child(pd, i2, user, &created_pt);
+    if (!pt) {
+        rollback_child(pdpt, i3, created_pd);
+        rollback_child(root_table, i4, created_pdp);
+        return false;
+    }
+
+    if (pt[i1] & ENTRY_PRESENT) {
+        rollback_child(pd, i2, created_pt);
+        rollback_child(pdpt, i3, created_pd);
+        rollback_child(root_table, i4, created_pdp);
+        return false;
+    }
 
     uint64_t entry_flags = ENTRY_PRESENT;
     if (flags & PAGE_WRITABLE) entry_flags |= ENTRY_WRITABLE;
@@ -283,7 +321,12 @@ bool self_test() {
     const uint64_t requested_flags =
         PAGE_WRITABLE | (no_execute_available ? PAGE_NO_EXECUTE : 0);
     bool ok = !map_page(test_virtual + 1, frame, requested_flags);
+    ok = !map_page(test_virtual, frame + 1, requested_flags) && ok;
+    ok = !map_page(0x0000800000000000ULL, frame, requested_flags) && ok;
     ok = !map_page(test_virtual, frame, requested_flags | (1ULL << 10)) && ok;
+    ok = !map_page(test_virtual, 0x0010000000000000ULL,
+                    requested_flags) && ok;
+    ok = !unmap_page(test_virtual + 1) && ok;
     if (!no_execute_available)
         ok = !map_page(test_virtual, frame, requested_flags | PAGE_NO_EXECUTE) && ok;
 
@@ -304,6 +347,26 @@ bool self_test() {
         ok = ((actual_flags & PAGE_WRITABLE) != 0) && ok;
         ok = (((actual_flags & PAGE_NO_EXECUTE) != 0) ==
               no_execute_available) && ok;
+
+        // A user, read-only leaf must propagate USER through every table level
+        // without making the leaf writable.
+        const uint64_t user_flags =
+            PAGE_USER | (no_execute_available ? PAGE_NO_EXECUTE : 0);
+        const bool user_mapped =
+            map_page(test_virtual + PAGE_SIZE, frame, user_flags);
+        ok = user_mapped && ok;
+        if (user_mapped) {
+            uint64_t user_physical = 0;
+            uint64_t user_page_flags = 0;
+            ok = query_page(test_virtual + PAGE_SIZE, user_physical,
+                            user_page_flags) && ok;
+            ok = (user_physical == frame) && ok;
+            ok = ((user_page_flags & PAGE_USER) != 0) && ok;
+            ok = ((user_page_flags & PAGE_WRITABLE) == 0) && ok;
+            uint64_t user_unmapped = 0;
+            ok = unmap_page(test_virtual + PAGE_SIZE, &user_unmapped) && ok;
+            ok = (user_unmapped == frame) && ok;
+        }
 
         uint64_t unmapped = 0;
         ok = unmap_page(test_virtual, &unmapped) && ok;

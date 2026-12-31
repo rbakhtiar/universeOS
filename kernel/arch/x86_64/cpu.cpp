@@ -22,6 +22,27 @@ static uint64_t read_xcr0() {
     return (static_cast<uint64_t>(high) << 32) | low;
 }
 
+struct FamilyModel {
+    uint32_t family;
+    uint32_t model;
+    uint32_t stepping;
+};
+
+static FamilyModel decode_family_model(uint32_t eax) {
+    const uint32_t base_family = (eax >> 8) & 0xF;
+    const uint32_t base_model = (eax >> 4) & 0xF;
+    const uint32_t extended_family = (eax >> 20) & 0xFF;
+    const uint32_t extended_model = (eax >> 16) & 0xF;
+
+    FamilyModel decoded{};
+    decoded.stepping = eax & 0xF;
+    decoded.family = base_family == 0xF
+        ? base_family + extended_family : base_family;
+    decoded.model = (base_family == 0x6 || base_family == 0xF)
+        ? base_model + (extended_model << 4) : base_model;
+    return decoded;
+}
+
 static void copy_vendor(char* out, const Registers& one) {
     const uint32_t words[3] = {one.b, one.d, one.c};
     for (unsigned w = 0; w < 3; ++w)
@@ -43,15 +64,11 @@ bool initialize() {
 
     if (info.max_basic_leaf >= 1) {
         const Registers one = cpuid(1);
-        info.stepping = one.a & 0xF;
-        info.model = (one.a >> 4) & 0xF;
-        info.family = (one.a >> 8) & 0xF;
+        const FamilyModel decoded = decode_family_model(one.a);
+        info.stepping = decoded.stepping;
+        info.model = decoded.model;
+        info.family = decoded.family;
         info.type = (one.a >> 12) & 0x3;
-        const uint32_t ext_model = (one.a >> 16) & 0xF;
-        const uint32_t ext_family = (one.a >> 20) & 0xFF;
-        if (info.family == 0xF) info.family += ext_family;
-        if (info.family == 0x6 || info.family == 0xF)
-            info.model += ext_model << 4;
         info.logical_processors = (one.b >> 16) & 0xFF;
         info.initial_apic_id = (one.b >> 24) & 0xFF;
         info.has_tsc = (one.d & (1u << 4)) != 0;
@@ -124,6 +141,28 @@ const Information& information() { return info; }
 
 bool self_test() {
     if (!ready || info.vendor[12] != '\0' || info.brand[48] != '\0')
+        return false;
+
+    // Extended family changes must not suppress extended-model decoding.
+    const FamilyModel extended_family = decode_family_model(
+        (0xFu << 8) | (0x3u << 4) | (0xAu << 16) | (0x8u << 20) | 0x5u);
+    if (extended_family.family != 0x17 ||
+        extended_family.model != 0xA3 ||
+        extended_family.stepping != 0x5)
+        return false;
+
+    const FamilyModel family_six = decode_family_model(
+        (0x6u << 8) | (0xAu << 4) | (0xBu << 16) | 0x2u);
+    if (family_six.family != 0x6 ||
+        family_six.model != 0xBA ||
+        family_six.stepping != 0x2)
+        return false;
+
+    const FamilyModel legacy_family = decode_family_model(
+        (0x5u << 8) | (0x7u << 4) | (0xFu << 16) | 0x1u);
+    if (legacy_family.family != 0x5 ||
+        legacy_family.model != 0x7 ||
+        legacy_family.stepping != 0x1)
         return false;
     if (info.has_osxsave && !info.has_xsave)
         return false;

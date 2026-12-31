@@ -53,6 +53,13 @@ jobs:
         run: |
           bash scripts/build.sh
 
+      - name: Run host-side physical memory manager tests
+        run: |
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror \
+            -Ibuild/include -Ikernel \
+            tools/pmm_host_test.cpp -o build/pmm_host_test
+          build/pmm_host_test
+
       - name: Verify kernel and ISO
         run: |
           make verify
@@ -92,6 +99,11 @@ jobs:
               -no-shutdown > "${log}" 2>&1
             qemu_status=$?
             set -e
+            if [[ "${qemu_status}" -ne 124 ]]; then
+              cat "${log}"
+              echo "ERROR: QEMU did not remain running until the smoke-test timeout at ${memory_mb} MiB (exit code: ${qemu_status})."
+              exit 1
+            fi
             for marker in "${required_markers[@]}"; do
               if ! grep -Fq "${marker}" "${log}"; then
                 cat "${log}"
