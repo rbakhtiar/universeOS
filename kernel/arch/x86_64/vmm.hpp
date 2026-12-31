@@ -17,4 +17,5 @@ bool is_initialized();
 bool map_page(uint64_t virtual_address, uint64_t physical_address, uint64_t flags);
 bool unmap_page(uint64_t virtual_address, uint64_t* physical_address_out = nullptr);
 bool translate(uint64_t virtual_address, uint64_t& physical_address_out);
+bool self_test();
 }
