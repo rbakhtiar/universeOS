@@ -9,6 +9,7 @@
 #include "mm/heap.hpp"
 #include "arch/x86_64/timer.hpp"
 #include "arch/x86_64/acpi.hpp"
+#include "arch/x86_64/apic.hpp"
 
 // ============================================================
 // UNIVERSEOS KERNEL
@@ -893,7 +894,8 @@ namespace Desktop {
         out[i] = 0;
     }
     static uint8_t cmos_read(uint8_t reg) {
-        outb(0x70, static_cast<uint8_t>(reg | 0x80));
+        const uint8_t previous = inb(0x70);
+        outb(0x70, static_cast<uint8_t>((previous & 0x80) | (reg & 0x7F)));
         return inb(0x71);
     }
     static uint8_t from_bcd(uint8_t value) {
@@ -927,7 +929,7 @@ namespace Desktop {
             if (hour == 12) hour = 0;
             if (pm) hour = static_cast<uint8_t>(hour + 12);
         }
-        char tmp[5];
+        char tmp[9];
         size_t p=0;
         tmp[p++]=static_cast<char>('0'+hour/10); tmp[p++]=static_cast<char>('0'+hour%10);
         tmp[p++]=':'; tmp[p++]=static_cast<char>('0'+min/10); tmp[p++]=static_cast<char>('0'+min%10);
@@ -1073,9 +1075,8 @@ namespace Desktop {
             terminal_output[p]=0;
         } else if(equal_ci(cmd,"ABOUT")) copy_text(terminal_output,sizeof(terminal_output),"UNIVERSEOS X86-64 KERNEL - RAVEN SOFTWARE");
         else if(equal_ci(cmd,"CAT README.TXT")) copy_text(terminal_output,sizeof(terminal_output),"UNIVERSEOS X86-64 PROTOTYPE. BOOTS IN QEMU.");
-        else if(cmd[0]=='E'&&cmd[1]=='C'&&cmd[2]=='H'&&cmd[3]=='O'&&cmd[4]==' ') copy_text(terminal_output,sizeof(terminal_output),cmd+5);
+        else { char e0=cmd[0],e1=cmd[1],e2=cmd[2],e3=cmd[3]; if(e0>='a'&&e0<='z')e0-=32; if(e1>='a'&&e1<='z')e1-=32; if(e2>='a'&&e2<='z')e2-=32; if(e3>='a'&&e3<='z')e3-=32; if(e0=='E'&&e1=='C'&&e2=='H'&&e3=='O'&&cmd[4]==' ') copy_text(terminal_output,sizeof(terminal_output),cmd+5); else copy_text(terminal_output,sizeof(terminal_output),"UNKNOWN COMMAND - TYPE HELP"); }
         else if(cmd[0]==0) copy_text(terminal_output,sizeof(terminal_output),"");
-        else copy_text(terminal_output,sizeof(terminal_output),"UNKNOWN COMMAND - TYPE HELP");
         terminal_input[0]=0; terminal_length=0;
     }
     static void draw_terminal() {
@@ -1281,6 +1282,83 @@ static void poll_input() {
 
     if (pointer_needs_redraw)
         Cursor::draw();
+}
+
+
+static bool discover_and_initialize_apic(
+    const uint8_t* root_bytes, size_t root_available,
+    const ACPI::RootTableInfo& root_info
+) {
+    constexpr uint64_t TABLE_VA = 0x0000500000200000ULL;
+    const uint64_t readonly_flags = VirtualMemory::PAGE_PRESENT |
+        (VirtualMemory::supports_no_execute() ? VirtualMemory::PAGE_NO_EXECUTE : 0);
+    for (uint32_t index = 0; index < root_info.entry_count; ++index) {
+        uint64_t physical = 0;
+        if (!ACPI::read_root_table_entry(root_bytes, root_available, index, physical))
+            continue;
+        const uint64_t page = physical & ~(VirtualMemory::PAGE_SIZE - 1);
+        const uint64_t offset = physical & (VirtualMemory::PAGE_SIZE - 1);
+        if (page > UINT64_MAX - VirtualMemory::PAGE_SIZE)
+            continue;
+        bool mapped = VirtualMemory::map_page(TABLE_VA, page, readonly_flags);
+        if (mapped)
+            mapped = VirtualMemory::map_page(TABLE_VA + VirtualMemory::PAGE_SIZE,
+                page + VirtualMemory::PAGE_SIZE, readonly_flags);
+        if (!mapped) {
+            (void)VirtualMemory::unmap_page(TABLE_VA);
+            (void)VirtualMemory::unmap_page(TABLE_VA + VirtualMemory::PAGE_SIZE);
+            continue;
+        }
+        const auto* bytes = reinterpret_cast<const uint8_t*>(TABLE_VA + offset);
+        const bool is_madt = bytes[0]=='A' && bytes[1]=='P' &&
+            bytes[2]=='I' && bytes[3]=='C';
+        const uint32_t length = static_cast<uint32_t>(bytes[4]) |
+            (static_cast<uint32_t>(bytes[5]) << 8) |
+            (static_cast<uint32_t>(bytes[6]) << 16) |
+            (static_cast<uint32_t>(bytes[7]) << 24);
+        bool madt_valid = false;
+        ACPI::MadtInfo madt{};
+        uint64_t pages = 2;
+        if (is_madt && length >= 44 && length <= 1024 * 1024) {
+            const uint64_t bytes_needed = offset + length;
+            pages = (bytes_needed + VirtualMemory::PAGE_SIZE - 1) /
+                VirtualMemory::PAGE_SIZE;
+            bool all_mapped = pages <= 257;
+            for (uint64_t p = 2; all_mapped && p < pages; ++p) {
+                if (page > UINT64_MAX - p * VirtualMemory::PAGE_SIZE) {
+                    all_mapped = false;
+                    break;
+                }
+                all_mapped = VirtualMemory::map_page(
+                    TABLE_VA + p * VirtualMemory::PAGE_SIZE,
+                    page + p * VirtualMemory::PAGE_SIZE, readonly_flags);
+            }
+            if (all_mapped) {
+                const size_t available = static_cast<size_t>(
+                    pages * VirtualMemory::PAGE_SIZE - offset);
+                madt_valid = ACPI::inspect_madt(bytes, available, madt);
+            }
+        }
+        for (uint64_t p = 0; p < pages && p < 257; ++p)
+            (void)VirtualMemory::unmap_page(TABLE_VA + p * VirtualMemory::PAGE_SIZE);
+        if (!madt_valid)
+            continue;
+        Serial::print("UNIVERSEOS: MADT parsed LAPIC processors=");
+        Serial::print_u64(madt.processor_local_apic_count + madt.x2apic_count);
+        Serial::print(" IOAPICs=");
+        Serial::print_u64(madt.io_apic_count);
+        Serial::print("\n");
+        if (!APIC::initialize(madt)) {
+            Serial::print("UNIVERSEOS: LAPIC/IOAPIC activation unavailable; PIC fallback retained\n");
+            return false;
+        }
+        Serial::print("UNIVERSEOS: LAPIC enabled; IOAPIC inputs masked=");
+        Serial::print_u64(APIC::io_apic_count());
+        Serial::print("\n");
+        return true;
+    }
+    Serial::print("UNIVERSEOS: MADT not found; PIC fallback retained\n");
+    return false;
 }
 
 // ---------------- KERNEL ENTRY ----------------
@@ -1529,6 +1607,7 @@ extern "C" void kernel_main() {
 
     for (;;) {
         poll_input();
+        Desktop::tick();
         cpu_pause();
     }
 }
