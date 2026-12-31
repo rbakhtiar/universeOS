@@ -15,12 +15,12 @@ constexpr uint64_t MAX_FRAMES = MANAGED_BYTES / PAGE_SIZE;
 constexpr size_t BITMAP_BYTES = static_cast<size_t>(MAX_FRAMES / 8);
 constexpr uint64_t RESERVED_LOW_FRAMES = 256; // First 1 MiB.
 
-static uint8_t used_bitmap[BITMAP_BYTES];
-static uint8_t usable_bitmap[BITMAP_BYTES];
-static uint64_t free_pages = 0;
-static uint64_t usable_pages = 0;
-static uint64_t allocation_hint = RESERVED_LOW_FRAMES;
-static bool ready = false;
+inline uint8_t used_bitmap[BITMAP_BYTES];
+inline uint8_t usable_bitmap[BITMAP_BYTES];
+inline uint64_t free_pages = 0;
+inline uint64_t usable_pages = 0;
+inline uint64_t allocation_hint = RESERVED_LOW_FRAMES;
+inline bool ready = false;
 
 static inline bool bit_get(const uint8_t* bitmap, uint64_t frame) {
     return (bitmap[frame / 8] & (1u << (frame % 8))) != 0;
@@ -99,18 +99,26 @@ static inline uint64_t allocate_page() {
     return 0;
 }
 
-// Releases only an aligned usable frame that is currently allocated.
-// Invalid addresses and double frees are rejected.
-static inline bool free_page(uint64_t physical_address) {
-    if (!ready || physical_address == 0 || (physical_address % PAGE_SIZE) != 0)
+// Check release eligibility without changing allocator state. This lets
+// higher-level allocators preflight a complete range before unmapping it.
+static inline bool can_free_page(uint64_t physical_address) {
+    if (!ready || physical_address == 0 ||
+        (physical_address % PAGE_SIZE) != 0)
         return false;
 
     const uint64_t frame = physical_address / PAGE_SIZE;
     if (frame < RESERVED_LOW_FRAMES || frame >= MAX_FRAMES)
         return false;
-    if (!bit_get(usable_bitmap, frame) || !bit_get(used_bitmap, frame))
+    return bit_get(usable_bitmap, frame) && bit_get(used_bitmap, frame);
+}
+
+// Releases only an aligned usable frame that is currently allocated.
+// Invalid addresses and double frees are rejected.
+static inline bool free_page(uint64_t physical_address) {
+    if (!can_free_page(physical_address))
         return false;
 
+    const uint64_t frame = physical_address / PAGE_SIZE;
     bit_clear(used_bitmap, frame);
     ++free_pages;
     if (frame < allocation_hint)

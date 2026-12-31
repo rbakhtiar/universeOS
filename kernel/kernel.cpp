@@ -3,6 +3,10 @@
 #include <stddef.h>
 #include <limine.h>
 #include "pmm.hpp"
+#include "arch/x86_64/cpu.hpp"
+#include "arch/x86_64/idt.hpp"
+#include "arch/x86_64/vmm.hpp"
+#include "mm/heap.hpp"
 
 // ============================================================
 // UNIVERSEOS KERNEL
@@ -116,6 +120,15 @@ namespace Serial {
         while (count > 0)
             put(digits[--count]);
     }
+}
+
+extern "C" [[noreturn]] void interrupt_exception_handler(uint64_t vector, uint64_t error) {
+    Serial::print("UNIVERSEOS: FATAL CPU EXCEPTION vector=");
+    Serial::print_u64(vector);
+    Serial::print(" error=");
+    Serial::print_u64(error);
+    Serial::print("\n");
+    for (;;) { asm volatile("cli; hlt"); }
 }
 
 // ---------------- COLOR PALETTE ----------------
@@ -1257,6 +1270,35 @@ extern "C" void kernel_main() {
     Serial::initialize();
     Serial::print("UNIVERSEOS: kernel entry\n");
 
+    if (!CPU::initialize()) {
+        Serial::print("UNIVERSEOS: CPUID discovery unavailable\n");
+        for (;;) cpu_pause();
+    }
+    if (!IDT::initialize()) {
+        Serial::print("UNIVERSEOS: IDT initialization failed\n");
+        for (;;) cpu_pause();
+    }
+    Serial::print("UNIVERSEOS: exception IDT installed\n");
+    const CPU::Information& cpu = CPU::information();
+    Serial::print("UNIVERSEOS: CPU vendor=");
+    Serial::print(cpu.vendor);
+    Serial::print(" family=");
+    Serial::print_u64(cpu.family);
+    Serial::print(" model=");
+    Serial::print_u64(cpu.model);
+    Serial::print(" stepping=");
+    Serial::print_u64(cpu.stepping);
+    Serial::print("\n");
+    Serial::print("UNIVERSEOS: CPU features TSC=");
+    Serial::print(cpu.has_tsc ? "yes" : "no");
+    Serial::print(" APIC=");
+    Serial::print(cpu.has_apic ? "yes" : "no");
+    Serial::print(" NX=");
+    Serial::print(cpu.has_nx ? "yes" : "no");
+    Serial::print(" SSE2=");
+    Serial::print(cpu.has_sse2 ? "yes" : "no");
+    Serial::print("\n");
+
     if (!memory_map_request.response ||
         !PhysicalMemory::initialize(memory_map_request.response)) {
         Serial::print("UNIVERSEOS: physical memory map unavailable\n");
@@ -1279,6 +1321,30 @@ extern "C" void kernel_main() {
         }
     }
     Serial::print("UNIVERSEOS: physical memory self-test passed\n");
+
+    if (!VirtualMemory::initialize()) {
+        Serial::print("UNIVERSEOS: virtual memory initialization failed\n");
+        for (;;) cpu_pause();
+    }
+    Serial::print("UNIVERSEOS: virtual memory manager initialized\n");
+    Serial::print("UNIVERSEOS: NX page protection ");
+    Serial::print(VirtualMemory::supports_no_execute() ? "enabled\n" : "unavailable\n");
+    if (!VirtualMemory::self_test()) {
+        Serial::print("UNIVERSEOS: virtual memory self-test failed\n");
+        for (;;) cpu_pause();
+    }
+    Serial::print("UNIVERSEOS: virtual memory self-test passed\n");
+
+    if (!KernelHeap::initialize()) {
+        Serial::print("UNIVERSEOS: kernel heap initialization failed\n");
+        for (;;) cpu_pause();
+    }
+    Serial::print("UNIVERSEOS: kernel heap initialized (16 MiB)\n");
+    if (!KernelHeap::self_test()) {
+        Serial::print("UNIVERSEOS: kernel heap self-test failed\n");
+        for (;;) cpu_pause();
+    }
+    Serial::print("UNIVERSEOS: kernel heap self-test passed\n");
 
     if (!Graphics::initialize()) {
         Serial::print("UNIVERSEOS: framebuffer initialization failed\n");

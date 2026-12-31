@@ -21,8 +21,13 @@ The current kernel includes:
 - Release manifests are checked for safe artifact names and well-formed SHA-256 digests before integrity verification.
 - A dark navy and muted-gold desktop palette with a small raven mark in the top bar.
 - A small `no_std` Rust helper component.
+- CPUID-based x86-64 processor and feature discovery.
+- An IDT with fatal diagnostic stubs for the 32 architecturally defined exception vectors; external IRQ routing is not yet enabled.
+- A four-level x86-64 virtual memory manager that edits the active page tables, maps and unmaps 4 KiB pages, and translates 4 KiB, 2 MiB and 1 GiB mappings.
+- CPU-verified NX page protection: EFER.NXE is enabled only when CPUID reports NX and MSR support; heap pages are non-executable when NX is available.
+- A 16 MiB page-backed kernel heap with zero-on-allocation, contiguous virtual page runs and exact-size deallocation at 4 KiB granularity.
 - A Limine memory-map-backed physical page-frame allocator (4 KiB frames, bitmap-managed, up to 32 GiB address range).
-- A boot-time allocator self-test covering allocation, uniqueness, alignment and release of three physical frames.
+- Boot-time physical allocator, virtual mapper and heap self-tests covering allocation/release, mapping/translation, invalid requests, duplicate mappings and zeroed heap memory.
 - COM1 serial diagnostics, including allocator statistics and the `UNIVERSEOS_BOOT_OK` marker used by CI.
 - A build target that verifies the kernel is ELF64 x86-64 and checks the ISO boot catalog.
 
@@ -35,7 +40,7 @@ The current kernel includes:
 | ARM / AArch64 boards, including Rockchip | Not yet ported or validated |
 | Any named OEM model | No compatibility claim until tested on that exact model |
 
-The successful QEMU test verifies that the current x86-64 ISO initializes the physical page-frame allocator, passes its alignment/uniqueness/allocation/release checks (including rejection of invalid and duplicate frees), and reaches the kernel initialization marker in the CI virtual machine. The allocator returns physical addresses only; virtual mapping, a kernel heap, SMP-safe locking and full virtual-memory management are not yet implemented. The test does not validate every peripheral, sleep state, firmware configuration, installation flow, or production workload.
+The QEMU smoke test requires serial markers for IDT installation, the physical allocator self-test, the virtual-memory self-test, the kernel-heap self-test and the final boot marker. The VMM currently edits the active four-level page tables; mapping and unmapping are limited to 4 KiB leaves, while translation can resolve existing 2 MiB and 1 GiB huge-page mappings. NX protection is conditional on CPU support. The heap is page-granular and does not yet provide a sub-page allocator or global C++ new/delete operators. The VMM and heap require serialized access: there are no SMP locks or remote TLB shootdowns, and there is no user-mode address-space transition yet. These are prototype foundations, not production memory isolation.
 
 ## Build requirements
 
@@ -107,13 +112,13 @@ UNIVERSEOS_BOOT_OK
 
 ## Continuous integration
 
-The GitHub Actions workflow builds the kernel and ISO, verifies the ELF and ISO boot catalog, and runs a QEMU boot smoke test. The latest verified run on 30 December 2026 is [Build UniverseOS run #214](https://github.com/rbakhtiar/universeOS/actions/runs/52714534503). It built and verified the x86-64 image, booted it in QEMU, required the physical memory allocator self-test marker and uploaded the `universeOS-ISO` artifact. This confirms the kernel builds and boots in QEMU; interactive mouse behavior still needs a hands-on test in the graphical emulator and on the selected physical device.
+The GitHub Actions workflow builds the kernel and ISO, verifies the ELF and ISO boot catalog, boots the image in QEMU and explicitly requires the IDT, physical-memory, virtual-memory and heap self-test markers before accepting the final boot marker. QEMU CI does not validate interactive mouse behavior, physical hardware compatibility, power management, or real OEM peripherals.
 
 ## Engineering boundaries and next work
 
 UniverseOS is not a production-ready general-purpose operating system. The current verified target is QEMU x86-64. Before a device-specific release, the project needs a selected target board and engineering review of its boot firmware, memory map, SoC/chipset, buses, peripherals, vendor BSP and driver availability.
 
-The next engineering stages include robust exception/interrupt handling, memory and device discovery, storage and USB support, network interfaces, graphics and input drivers, ACPI and power-management work, secure update/installation flows, and systematic testing on the actual target device. Priorities depend on the selected hardware and product requirements.
+The next engineering stages include external interrupt-controller support, SMP-safe synchronization and TLB shootdowns, user-mode processes and address-space isolation, a sub-page heap allocator, storage and USB drivers, network interfaces, ACPI and power management, secure update/installation flows, and systematic testing on the selected physical device. Priorities depend on the target hardware and product requirements.
 
 For the device information needed to scope a port, see [HARDWARE_PORTING.md](HARDWARE_PORTING.md).
 
