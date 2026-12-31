@@ -120,7 +120,6 @@ $(ACPI_OBJ): $(ACPI_SRC) kernel/arch/x86_64/acpi.hpp | $(BUILD)
 $(APIC_OBJ): $(APIC_SRC) kernel/arch/x86_64/apic.hpp kernel/arch/x86_64/acpi.hpp kernel/arch/x86_64/vmm.hpp kernel/arch/x86_64/cpu.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(APIC_SRC) -o $(APIC_OBJ)
 
-$(APIC_OBJ): $(APIC_SRC) kernel/arch/x86_64/apic.hpp kernel/arch/x86_64/acpi.hpp kernel/arch/x86_64/vmm.hpp kernel/arch/x86_64/cpu.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(APIC_SRC) -o $(APIC_OBJ)
 
 $(ASM_OBJ): $(ASM_SRC) | $(BUILD)
