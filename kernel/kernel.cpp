@@ -1195,15 +1195,15 @@ extern "C" void kernel_main() {
     Serial::print("UNIVERSEOS: virtual memory self-test passed\n");
 
     if (!KernelHeap::initialize()) {
-        Serial::print("UNIVERSEOS: kernel heap initialization failed\\n");
+        Serial::print("UNIVERSEOS: kernel heap initialization failed\n");
         for (;;) cpu_pause();
     }
-    Serial::print("UNIVERSEOS: kernel heap initialized (16 MiB)\\n");
+    Serial::print("UNIVERSEOS: kernel heap initialized (16 MiB)\n");
     if (!KernelHeap::self_test()) {
-        Serial::print("UNIVERSEOS: kernel heap self-test failed\\n");
+        Serial::print("UNIVERSEOS: kernel heap self-test failed\n");
         for (;;) cpu_pause();
     }
-    Serial::print("UNIVERSEOS: kernel heap self-test passed\\n");
+    Serial::print("UNIVERSEOS: kernel heap self-test passed\n");
 
     if (!Graphics::initialize()) {
         Serial::print("UNIVERSEOS: framebuffer initialization failed\n");
