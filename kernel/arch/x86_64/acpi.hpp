@@ -29,3 +29,4 @@ bool inspect_root_table(const void* address, size_t available,
 bool read_root_table_entry(const void* address, size_t available,
                            uint32_t index, uint64_t& physical_address_out);
 }
+
