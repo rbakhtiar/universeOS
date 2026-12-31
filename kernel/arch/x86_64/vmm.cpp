@@ -166,11 +166,39 @@ bool unmap_page(uint64_t virtual_address, uint64_t* physical_address_out) {
 }
 
 bool translate(uint64_t virtual_address, uint64_t& physical_address_out) {
-    uint64_t *pml4e, *pdpte, *pde, *pte;
-    if (!walk(virtual_address, pml4e, pdpte, pde, pte))
+    if (!ready || !canonical(virtual_address))
         return false;
-    (void)pml4e; (void)pdpte; (void)pde;
-    physical_address_out = (*pte & ADDRESS_MASK) |
+    const uint16_t i4 = (virtual_address >> 39) & 0x1FF;
+    const uint16_t i3 = (virtual_address >> 30) & 0x1FF;
+    const uint16_t i2 = (virtual_address >> 21) & 0x1FF;
+    const uint16_t i1 = (virtual_address >> 12) & 0x1FF;
+
+    const uint64_t e4 = root_table[i4];
+    if (!(e4 & ENTRY_PRESENT) || (e4 & ENTRY_HUGE))
+        return false;
+    auto* pdpt = table_pointer(e4);
+    if (!pdpt) return false;
+    const uint64_t e3 = pdpt[i3];
+    if (!(e3 & ENTRY_PRESENT)) return false;
+    if (e3 & ENTRY_HUGE) {
+        physical_address_out = (e3 & 0x000FFFFFC0000000ULL) |
+                               (virtual_address & 0x3FFFFFFFULL);
+        return true;
+    }
+    auto* pd = table_pointer(e3);
+    if (!pd) return false;
+    const uint64_t e2 = pd[i2];
+    if (!(e2 & ENTRY_PRESENT)) return false;
+    if (e2 & ENTRY_HUGE) {
+        physical_address_out = (e2 & 0x000FFFFFFFE00000ULL) |
+                               (virtual_address & 0x1FFFFFULL);
+        return true;
+    }
+    auto* pt = table_pointer(e2);
+    if (!pt) return false;
+    const uint64_t e1 = pt[i1];
+    if (!(e1 & ENTRY_PRESENT)) return false;
+    physical_address_out = (e1 & ADDRESS_MASK) |
                            (virtual_address & (PAGE_SIZE - 1));
     return true;
 }
