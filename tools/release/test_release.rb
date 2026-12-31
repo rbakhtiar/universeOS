@@ -13,7 +13,9 @@ def run_ruby(script, *args, chdir:)
 end
 
 Dir.mktmpdir("universeos-release-test-") do |tmp|
-  iso = File.join(tmp, "UniverseOS.iso")
+  release_dir = File.join(tmp, "dist")
+  FileUtils.mkdir_p(release_dir)
+  iso = File.join(release_dir, "UniverseOS.iso")
   File.binwrite(iso, "UniverseOS test image\n" * 128)
 
   stdout, stderr, status = run_ruby(manifest_script, iso, chdir: tmp)
