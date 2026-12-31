@@ -22,7 +22,7 @@ constexpr uint32_t IOAPIC_REG_SELECT = 0x00;
 constexpr uint32_t IOAPIC_REG_WINDOW = 0x10;
 constexpr uint32_t IOAPIC_REG_VERSION = 0x01;
 constexpr uint32_t IOAPIC_REG_REDIR_BASE = 0x10;
-constexpr uint32_t IOAPIC_MAX_REDIR = 120;
+constexpr uint32_t IOAPIC_MAX_REDIR = 119;
 
 volatile uint32_t* lapic = nullptr;
 uint32_t initialized_io_apics = 0;
