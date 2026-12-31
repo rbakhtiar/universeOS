@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <limine.h>
 #include "pmm.hpp"
+#include "cpu.hpp"
 
 #define USED __attribute__((used))
 #define SECTION(x) __attribute__((section(x)))
@@ -18,10 +19,14 @@ constexpr uint64_t ENTRY_PRESENT = 1ULL << 0;
 constexpr uint64_t ENTRY_WRITABLE = 1ULL << 1;
 constexpr uint64_t ENTRY_USER = 1ULL << 2;
 constexpr uint64_t ENTRY_HUGE = 1ULL << 7;
+constexpr uint64_t ENTRY_NO_EXECUTE = 1ULL << 63;
 constexpr uint64_t TABLE_FLAGS = ENTRY_PRESENT | ENTRY_WRITABLE;
+constexpr uint32_t EFER_MSR = 0xC0000080;
+constexpr uint64_t EFER_NXE = 1ULL << 11;
 uint64_t direct_map_offset = 0;
 uint64_t* root_table = nullptr;
 bool ready = false;
+bool no_execute_available = false;
 
 bool canonical(uint64_t address) {
     const uint64_t upper = address >> 48;
@@ -31,7 +36,10 @@ bool canonical(uint64_t address) {
 void* physical_pointer(uint64_t physical) {
     if (physical > UINT64_MAX - direct_map_offset)
         return nullptr;
-    return reinterpret_cast<void*>(physical + direct_map_offset);
+    const uint64_t virtual_address = physical + direct_map_offset;
+    if (!canonical(virtual_address))
+        return nullptr;
+    return reinterpret_cast<void*>(virtual_address);
 }
 
 uint64_t* table_pointer(uint64_t entry) {
@@ -96,6 +104,7 @@ bool walk(uint64_t virtual_address, uint64_t*& pml4e,
 namespace VirtualMemory {
 bool initialize() {
     ready = false;
+    no_execute_available = false;
     if (!hhdm_request.response || !PhysicalMemory::is_initialized())
         return false;
 
@@ -107,6 +116,28 @@ bool initialize() {
         return false;
 
     direct_map_offset = hhdm_request.response->offset;
+    if (!canonical(direct_map_offset))
+        return false;
+
+    // Enable EFER.NXE only when CPUID confirms both NX and MSR support.
+    // If the CPU lacks NX, the VMM remains usable but cannot create NX pages.
+    const CPU::Information& cpu = CPU::information();
+    if (cpu.has_nx && cpu.has_msr) {
+        uint32_t low = 0;
+        uint32_t high = 0;
+        asm volatile("rdmsr" : "=a"(low), "=d"(high) : "c"(EFER_MSR));
+        uint64_t efer = (static_cast<uint64_t>(high) << 32) | low;
+        efer |= EFER_NXE;
+        asm volatile("wrmsr" : : "a"(static_cast<uint32_t>(efer)),
+                     "d"(static_cast<uint32_t>(efer >> 32)),
+                     "c"(EFER_MSR) : "memory");
+
+        asm volatile("rdmsr" : "=a"(low), "=d"(high) : "c"(EFER_MSR));
+        const uint64_t verified_efer =
+            (static_cast<uint64_t>(high) << 32) | low;
+        no_execute_available = (verified_efer & EFER_NXE) != 0;
+    }
+
     uint64_t cr3 = 0;
     asm volatile("mov %%cr3, %0" : "=r"(cr3));
     const uint64_t root_physical = cr3 & ADDRESS_MASK;
@@ -122,12 +153,18 @@ bool initialize() {
 }
 
 bool is_initialized() { return ready; }
+bool supports_no_execute() { return ready && no_execute_available; }
 
 bool map_page(uint64_t virtual_address, uint64_t physical_address, uint64_t flags) {
+    constexpr uint64_t allowed_flags =
+        PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER | PAGE_WRITE_THROUGH |
+        PAGE_CACHE_DISABLE | PAGE_GLOBAL | PAGE_NO_EXECUTE;
     if (!ready || !canonical(virtual_address) ||
         (virtual_address & (PAGE_SIZE - 1)) != 0 ||
         (physical_address & (PAGE_SIZE - 1)) != 0 ||
-        (physical_address & ~ADDRESS_MASK) != 0)
+        (physical_address & ~ADDRESS_MASK) != 0 ||
+        (flags & ~allowed_flags) != 0 ||
+        ((flags & PAGE_NO_EXECUTE) != 0 && !no_execute_available))
         return false;
 
     const uint16_t i4 = (virtual_address >> 39) & 0x1FF;
@@ -152,6 +189,7 @@ bool map_page(uint64_t virtual_address, uint64_t physical_address, uint64_t flag
     if (flags & PAGE_WRITE_THROUGH) entry_flags |= (1ULL << 3);
     if (flags & PAGE_CACHE_DISABLE) entry_flags |= (1ULL << 4);
     if (flags & PAGE_GLOBAL) entry_flags |= (1ULL << 8);
+    if (flags & PAGE_NO_EXECUTE) entry_flags |= ENTRY_NO_EXECUTE;
 
     pt[i1] = (physical_address & ADDRESS_MASK) | entry_flags;
     asm volatile("invlpg (%0)" : : "r"(virtual_address) : "memory");
@@ -209,6 +247,27 @@ bool translate(uint64_t virtual_address, uint64_t& physical_address_out) {
                            (virtual_address & (PAGE_SIZE - 1));
     return true;
 }
+bool query_page(uint64_t virtual_address,
+                uint64_t& physical_address_out,
+                uint64_t& flags_out) {
+    uint64_t *pml4e, *pdpte, *pde, *pte;
+    if (!walk(virtual_address, pml4e, pdpte, pde, pte))
+        return false;
+    (void)pml4e; (void)pdpte; (void)pde;
+
+    const uint64_t entry = *pte;
+    physical_address_out = (entry & ADDRESS_MASK) |
+                           (virtual_address & (PAGE_SIZE - 1));
+    flags_out = PAGE_PRESENT;
+    if (entry & ENTRY_WRITABLE) flags_out |= PAGE_WRITABLE;
+    if (entry & ENTRY_USER) flags_out |= PAGE_USER;
+    if (entry & (1ULL << 3)) flags_out |= PAGE_WRITE_THROUGH;
+    if (entry & (1ULL << 4)) flags_out |= PAGE_CACHE_DISABLE;
+    if (entry & (1ULL << 8)) flags_out |= PAGE_GLOBAL;
+    if (entry & ENTRY_NO_EXECUTE) flags_out |= PAGE_NO_EXECUTE;
+    return true;
+}
+
 bool self_test() {
     if (!ready)
         return false;
@@ -220,14 +279,38 @@ bool self_test() {
     const uint64_t frame = PhysicalMemory::allocate_page();
     if (frame == 0)
         return false;
-    bool ok = map_page(test_virtual, frame, PAGE_WRITABLE);
-    uint64_t translated = 0;
-    ok = ok && translate(test_virtual + 0x123, translated);
-    ok = ok && translated == frame + 0x123;
-    uint64_t unmapped = 0;
-    ok = unmap_page(test_virtual, &unmapped) && ok;
-    ok = (unmapped == frame) && ok;
-    ok = !translate(test_virtual, translated) && ok;
+
+    const uint64_t requested_flags =
+        PAGE_WRITABLE | (no_execute_available ? PAGE_NO_EXECUTE : 0);
+    bool ok = !map_page(test_virtual + 1, frame, requested_flags);
+    ok = !map_page(test_virtual, frame, requested_flags | (1ULL << 10)) && ok;
+    if (!no_execute_available)
+        ok = !map_page(test_virtual, frame, requested_flags | PAGE_NO_EXECUTE) && ok;
+
+    const bool mapped = map_page(test_virtual, frame, requested_flags);
+    ok = mapped && ok;
+    if (mapped) {
+        // Duplicate mappings must be rejected without replacing the live PTE.
+        ok = !map_page(test_virtual, frame, requested_flags) && ok;
+
+        uint64_t translated = 0;
+        ok = translate(test_virtual + 0x123, translated) && ok;
+        ok = (translated == frame + 0x123) && ok;
+
+        uint64_t queried = 0;
+        uint64_t actual_flags = 0;
+        ok = query_page(test_virtual + 0x123, queried, actual_flags) && ok;
+        ok = (queried == frame + 0x123) && ok;
+        ok = ((actual_flags & PAGE_WRITABLE) != 0) && ok;
+        ok = (((actual_flags & PAGE_NO_EXECUTE) != 0) ==
+              no_execute_available) && ok;
+
+        uint64_t unmapped = 0;
+        ok = unmap_page(test_virtual, &unmapped) && ok;
+        ok = (unmapped == frame) && ok;
+        ok = !translate(test_virtual, translated) && ok;
+    }
+
     ok = PhysicalMemory::free_page(frame) && ok;
     return ok;
 }
