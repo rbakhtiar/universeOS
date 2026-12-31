@@ -1612,6 +1612,7 @@ extern "C" void kernel_main() {
     // pointer rectangle or the window's save-under rectangle.
     Desktop::render();
     Cursor::draw();
+    Serial::print("UNIVERSEOS: desktop apps ready Files Terminal Clock Notepad\n");
 
     for (;;) {
         poll_input();
