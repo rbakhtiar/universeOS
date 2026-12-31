@@ -66,6 +66,19 @@ static volatile struct limine_rsdp_request rsdp_request = {
     .revision = 0
 };
 
+// Request the higher-half direct map so firmware physical addresses can
+// be converted into addresses accessible by the kernel.
+USED SECTION(".limine_requests")
+static volatile struct limine_hhdm_request hhdm_request = {
+    .id = {
+        0xc7b1dd30df4c8b88,
+        0x0a82e883a194f07b,
+        0x48dcf1cb8ad2b852,
+        0x63984e959a98244b
+    },
+    .revision = 0
+};
+
 USED SECTION(".limine_requests_end")
 static volatile uint64_t requests_end[2] = {
     0xadc0e0531bb10d03,
@@ -1333,17 +1346,26 @@ extern "C" void kernel_main() {
         halt_forever();
     }
     Serial::print("UNIVERSEOS: CPU discovery self-test passed\n");
-    if (rsdp_request.response && rsdp_request.response->address) {
-        ACPI::RsdpInfo firmware_acpi{};
-        if (ACPI::inspect_rsdp(rsdp_request.response->address, firmware_acpi)) {
-            Serial::print("UNIVERSEOS: ACPI RSDP validated revision=");
-            Serial::print_u64(firmware_acpi.revision);
-            Serial::print(firmware_acpi.has_xsdt ? " XSDT available\\n" : " RSDT available\\n");
+    if (rsdp_request.response && rsdp_request.response->address &&
+        hhdm_request.response) {
+        const uint64_t rsdp_physical = rsdp_request.response->address;
+        const uint64_t hhdm_offset = hhdm_request.response->offset;
+        if (rsdp_physical <= (~uint64_t{0} - hhdm_offset)) {
+            const auto* rsdp_virtual = reinterpret_cast<const void*>(
+                static_cast<uintptr_t>(rsdp_physical + hhdm_offset));
+            ACPI::RsdpInfo firmware_acpi{};
+            if (ACPI::inspect_rsdp(rsdp_virtual, firmware_acpi)) {
+                Serial::print("UNIVERSEOS: ACPI RSDP validated revision=");
+                Serial::print_u64(firmware_acpi.revision);
+                Serial::print(firmware_acpi.has_xsdt ? " XSDT available\\n" : " RSDT available\\n");
+            } else {
+                Serial::print("UNIVERSEOS: ACPI RSDP present but invalid\\n");
+            }
         } else {
-            Serial::print("UNIVERSEOS: ACPI RSDP present but invalid\\n");
+            Serial::print("UNIVERSEOS: ACPI RSDP address overflow\\n");
         }
     } else {
-        Serial::print("UNIVERSEOS: ACPI RSDP unavailable from bootloader\\n");
+        Serial::print("UNIVERSEOS: ACPI RSDP or HHDM unavailable from bootloader\\n");
     }
 
     if (!IDT::initialize()) {
