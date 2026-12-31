@@ -4,6 +4,7 @@
 #include <limine.h>
 #include "pmm.hpp"
 #include "arch/x86_64/cpu.hpp"
+#include "arch/x86_64/idt.hpp"
 
 // ============================================================
 // UNIVERSEOS KERNEL
@@ -117,6 +118,15 @@ namespace Serial {
         while (count > 0)
             put(digits[--count]);
     }
+}
+
+extern "C" [[noreturn]] void interrupt_exception_handler(uint64_t vector, uint64_t error) {
+    Serial::print("UNIVERSEOS: FATAL CPU EXCEPTION vector=");
+    Serial::print_u64(vector);
+    Serial::print(" error=");
+    Serial::print_u64(error);
+    Serial::print("\n");
+    for (;;) { asm volatile("cli; hlt"); }
 }
 
 // ---------------- COLOR PALETTE ----------------
@@ -1123,6 +1133,11 @@ extern "C" void kernel_main() {
         Serial::print("UNIVERSEOS: CPUID discovery unavailable\n");
         for (;;) cpu_pause();
     }
+    if (!IDT::initialize()) {
+        Serial::print("UNIVERSEOS: IDT initialization failed\n");
+        for (;;) cpu_pause();
+    }
+    Serial::print("UNIVERSEOS: exception IDT installed\n");
     const CPU::Information& cpu = CPU::information();
     Serial::print("UNIVERSEOS: CPU vendor=");
     Serial::print(cpu.vendor);
