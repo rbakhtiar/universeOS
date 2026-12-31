@@ -153,4 +153,61 @@ bool read_root_table_entry(const void* address, size_t available,
     physical_address_out = value;
     return true;
 }
+
+bool inspect_madt(const void* address, size_t available, MadtInfo& out) {
+    out = {};
+    SdtInfo sdt{};
+    if (!inspect_sdt(address, available, sdt) ||
+        !signature_is(sdt.signature, "APIC") || sdt.length < 44)
+        return false;
+    const auto* bytes = static_cast<const uint8_t*>(address);
+    out.local_apic_address = read32(bytes, 36);
+    out.flags = read32(bytes, 40);
+    size_t offset = 44;
+    while (offset < sdt.length) {
+        if (sdt.length - offset < 2) { out = {}; return false; }
+        const uint8_t type = read8(bytes, offset);
+        const uint8_t length = read8(bytes, offset + 1);
+        if (length < 2 || static_cast<size_t>(length) > sdt.length - offset) {
+            out = {}; return false;
+        }
+        switch (type) {
+            case 0:
+                if (length != 8) { out = {}; return false; }
+                ++out.processor_local_apic_count; break;
+            case 1:
+                if (length != 12 || out.io_apic_count >= 16) { out = {}; return false; }
+                out.io_apics[out.io_apic_count++] = {read8(bytes, offset + 2),
+                    read32(bytes, offset + 4), read32(bytes, offset + 8)};
+                break;
+            case 2:
+                if (length != 10 || out.interrupt_override_count >= 32) { out = {}; return false; }
+                out.interrupt_overrides[out.interrupt_override_count++] = {
+                    read8(bytes, offset + 2), read8(bytes, offset + 3),
+                    read32(bytes, offset + 4),
+                    static_cast<uint16_t>(read8(bytes, offset + 8) |
+                        (static_cast<uint16_t>(read8(bytes, offset + 9)) << 8))};
+                break;
+            case 4:
+                if (length != 6) { out = {}; return false; }
+                ++out.local_apic_nmi_count; break;
+            case 5:
+                if (length != 12 || out.has_local_apic_address_override) { out = {}; return false; }
+                out.has_local_apic_address_override = true;
+                out.local_apic_address_override = read64(bytes, offset + 4);
+                if (!out.local_apic_address_override) { out = {}; return false; }
+                break;
+            case 9:
+                if (length != 16) { out = {}; return false; }
+                ++out.x2apic_count; break;
+            case 10:
+                if (length != 12) { out = {}; return false; }
+                ++out.x2apic_nmi_count; break;
+            default: break; // Unknown records are skipped only after bounds validation.
+        }
+        offset += length;
+    }
+    return offset == sdt.length;
+}
+
 }
