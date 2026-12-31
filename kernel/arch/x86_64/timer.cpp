@@ -25,7 +25,7 @@ static inline void io_wait() {
 
 extern "C" void interrupt_irq_handler(uint64_t vector) {
     if (vector == 32)
-        ++timer_ticks;
+        timer_ticks = timer_ticks + 1;
 
     // Send EOI to the slave first for IRQs 8-15, then always to the master.
     if (vector >= 40 && vector < 48)
