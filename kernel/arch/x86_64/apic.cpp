@@ -70,7 +70,8 @@ namespace APIC {
 bool initialize(const ACPI::MadtInfo& madt) {
     ready = false;
     initialized_io_apics = 0;
-    if (!CPU::information().has_apic || !VirtualMemory::is_initialized() ||
+    if (!CPU::information().has_apic || !CPU::information().has_msr ||
+        !VirtualMemory::is_initialized() ||
         madt.io_apic_count > 16)
         return false;
 
