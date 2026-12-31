@@ -8,6 +8,7 @@
 #include "arch/x86_64/vmm.hpp"
 #include "mm/heap.hpp"
 #include "arch/x86_64/timer.hpp"
+#include "arch/x86_64/acpi.hpp"
 
 // ============================================================
 // UNIVERSEOS KERNEL
@@ -49,6 +50,18 @@ static volatile struct limine_memmap_request memory_map_request = {
         0x0a82e883a194f07b,
         0x67cf3d9d378a806f,
         0xe304acdfc50c3c62
+    },
+    .revision = 0
+};
+
+// Request the firmware ACPI Root System Description Pointer (RSDP).
+USED SECTION(".limine_requests")
+static volatile struct limine_rsdp_request rsdp_request = {
+    .id = {
+        0xc7b1dd30df4c8b88,
+        0x0a82e883a194f07b,
+        0xc5e77b6b397e7b43,
+        0x27637845accdcf3c
     },
     .revision = 0
 };
@@ -1320,6 +1333,19 @@ extern "C" void kernel_main() {
         halt_forever();
     }
     Serial::print("UNIVERSEOS: CPU discovery self-test passed\n");
+    if (rsdp_request.response && rsdp_request.response->address) {
+        ACPI::RsdpInfo firmware_acpi{};
+        if (ACPI::inspect_rsdp(rsdp_request.response->address, firmware_acpi)) {
+            Serial::print("UNIVERSEOS: ACPI RSDP validated revision=");
+            Serial::print_u64(firmware_acpi.revision);
+            Serial::print(firmware_acpi.has_xsdt ? " XSDT available\\n" : " RSDT available\\n");
+        } else {
+            Serial::print("UNIVERSEOS: ACPI RSDP present but invalid\\n");
+        }
+    } else {
+        Serial::print("UNIVERSEOS: ACPI RSDP unavailable from bootloader\\n");
+    }
+
     if (!IDT::initialize()) {
         Serial::print("UNIVERSEOS: IDT initialization failed\n");
         halt_forever();
