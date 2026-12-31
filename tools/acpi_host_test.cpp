@@ -39,7 +39,7 @@ std::array<std::uint8_t,44> make_rsdt() {
 }
 std::array<std::uint8_t,82> make_madt() {
     std::array<std::uint8_t,82>b{}; std::memcpy(b.data(),"APIC",4); b[4]=82; b[8]=5;
-    b[36]=0x00;b[37]=0xFEE0; // 0xFEE00000 local APIC address
+    b[36]=0;b[37]=0;b[38]=0xE0;b[39]=0xFE; // 0xFEE00000 local APIC address
     b[40]=1;
     // Type 0 processor LAPIC, UID 2, APIC ID 7, enabled.
     const std::uint8_t cpu[]={0,8,2,7,1,0,0,0};
