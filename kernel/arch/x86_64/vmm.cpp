@@ -321,7 +321,10 @@ bool self_test() {
     const uint64_t requested_flags =
         PAGE_WRITABLE | (no_execute_available ? PAGE_NO_EXECUTE : 0);
     bool ok = !map_page(test_virtual + 1, frame, requested_flags);
+    ok = !map_page(test_virtual, frame + 1, requested_flags) && ok;
+    ok = !map_page(0x0000800000000000ULL, frame, requested_flags) && ok;
     ok = !map_page(test_virtual, frame, requested_flags | (1ULL << 10)) && ok;
+    ok = !map_page(test_virtual, frame, requested_flags | PAGE_PRESENT) && ok;
     if (!no_execute_available)
         ok = !map_page(test_virtual, frame, requested_flags | PAGE_NO_EXECUTE) && ok;
 
@@ -342,6 +345,26 @@ bool self_test() {
         ok = ((actual_flags & PAGE_WRITABLE) != 0) && ok;
         ok = (((actual_flags & PAGE_NO_EXECUTE) != 0) ==
               no_execute_available) && ok;
+
+        // A user, read-only leaf must propagate USER through every table level
+        // without making the leaf writable.
+        const uint64_t user_flags =
+            PAGE_USER | (no_execute_available ? PAGE_NO_EXECUTE : 0);
+        const bool user_mapped =
+            map_page(test_virtual + PAGE_SIZE, frame, user_flags);
+        ok = user_mapped && ok;
+        if (user_mapped) {
+            uint64_t user_physical = 0;
+            uint64_t user_page_flags = 0;
+            ok = query_page(test_virtual + PAGE_SIZE, user_physical,
+                            user_page_flags) && ok;
+            ok = (user_physical == frame) && ok;
+            ok = ((user_page_flags & PAGE_USER) != 0) && ok;
+            ok = ((user_page_flags & PAGE_WRITABLE) == 0) && ok;
+            uint64_t user_unmapped = 0;
+            ok = unmap_page(test_virtual + PAGE_SIZE, &user_unmapped) && ok;
+            ok = (user_unmapped == frame) && ok;
+        }
 
         uint64_t unmapped = 0;
         ok = unmap_page(test_virtual, &unmapped) && ok;
