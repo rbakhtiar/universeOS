@@ -1075,8 +1075,8 @@ namespace Desktop {
             terminal_output[p]=0;
         } else if(equal_ci(cmd,"ABOUT")) copy_text(terminal_output,sizeof(terminal_output),"UNIVERSEOS X86-64 KERNEL - RAVEN SOFTWARE");
         else if(equal_ci(cmd,"CAT README.TXT")) copy_text(terminal_output,sizeof(terminal_output),"UNIVERSEOS X86-64 PROTOTYPE. BOOTS IN QEMU.");
+else if(cmd[0]==0) copy_text(terminal_output,sizeof(terminal_output),"");
         else { char e0=cmd[0],e1=cmd[1],e2=cmd[2],e3=cmd[3]; if(e0>='a'&&e0<='z')e0-=32; if(e1>='a'&&e1<='z')e1-=32; if(e2>='a'&&e2<='z')e2-=32; if(e3>='a'&&e3<='z')e3-=32; if(e0=='E'&&e1=='C'&&e2=='H'&&e3=='O'&&cmd[4]==' ') copy_text(terminal_output,sizeof(terminal_output),cmd+5); else copy_text(terminal_output,sizeof(terminal_output),"UNKNOWN COMMAND - TYPE HELP"); }
-        else if(cmd[0]==0) copy_text(terminal_output,sizeof(terminal_output),"");
         terminal_input[0]=0; terminal_length=0;
     }
     static void draw_terminal() {
