@@ -961,7 +961,8 @@ namespace Desktop {
     }
     static void initialize() {
         wx=((int)Graphics::width-WW)/2; wy=((int)Graphics::height-WH)/2;
-        if (wx<0) wx=0; if (wy<36) wy=36;
+        if (wx < 0) wx = 0;
+        if (wy < 36) wy = 36;
     }
     static void draw_raven_mark(int x,int y) {
         static const char* const mark[22] = {
@@ -1075,7 +1076,7 @@ namespace Desktop {
             terminal_output[p]=0;
         } else if(equal_ci(cmd,"ABOUT")) copy_text(terminal_output,sizeof(terminal_output),"UNIVERSEOS X86-64 KERNEL - RAVEN SOFTWARE");
         else if(equal_ci(cmd,"CAT README.TXT")) copy_text(terminal_output,sizeof(terminal_output),"UNIVERSEOS X86-64 PROTOTYPE. BOOTS IN QEMU.");
-else if(cmd[0]==0) copy_text(terminal_output,sizeof(terminal_output),"");
+        else if(cmd[0]==0) copy_text(terminal_output,sizeof(terminal_output),"");
         else { char e0=cmd[0],e1=cmd[1],e2=cmd[2],e3=cmd[3]; if(e0>='a'&&e0<='z')e0-=32; if(e1>='a'&&e1<='z')e1-=32; if(e2>='a'&&e2<='z')e2-=32; if(e3>='a'&&e3<='z')e3-=32; if(e0=='E'&&e1=='C'&&e2=='H'&&e3=='O'&&cmd[4]==' ') copy_text(terminal_output,sizeof(terminal_output),cmd+5); else copy_text(terminal_output,sizeof(terminal_output),"UNKNOWN COMMAND - TYPE HELP"); }
         terminal_input[0]=0; terminal_length=0;
     }
@@ -1187,8 +1188,12 @@ else if(cmd[0]==0) copy_text(terminal_output,sizeof(terminal_output),"");
         if(dragging) {
             int oldx=wx,oldy=wy;wx=mx-drag_x;wy=my-drag_y;
             int maxx=(int)Graphics::width-WW,maxy=(int)Graphics::height-WH-62;
-            if(maxx<0)maxx=0;if(maxy<36)maxy=36;
-            if(wx<0)wx=0;if(wy<36)wy=36;if(wx>maxx)wx=maxx;if(wy>maxy)wy=maxy;
+            if (maxx < 0) maxx = 0;
+            if (maxy < 36) maxy = 36;
+            if (wx < 0) wx = 0;
+            if (wy < 36) wy = 36;
+            if (wx > maxx) wx = maxx;
+            if (wy > maxy) wy = maxy;
             if(wx!=oldx||wy!=oldy)redraw_window_layer();
         }
     }
