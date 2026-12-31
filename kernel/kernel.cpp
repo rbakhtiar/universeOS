@@ -1183,15 +1183,15 @@ extern "C" void kernel_main() {
     Serial::print("UNIVERSEOS: physical memory self-test passed\n");
 
     if (!VirtualMemory::initialize()) {
-        Serial::print("UNIVERSEOS: virtual memory initialization failed\\n");
+        Serial::print("UNIVERSEOS: virtual memory initialization failed\n");
         for (;;) cpu_pause();
     }
-    Serial::print("UNIVERSEOS: virtual memory manager initialized\\n");
+    Serial::print("UNIVERSEOS: virtual memory manager initialized\n");
     if (!VirtualMemory::self_test()) {
-        Serial::print("UNIVERSEOS: virtual memory self-test failed\\n");
+        Serial::print("UNIVERSEOS: virtual memory self-test failed\n");
         for (;;) cpu_pause();
     }
-    Serial::print("UNIVERSEOS: virtual memory self-test passed\\n");
+    Serial::print("UNIVERSEOS: virtual memory self-test passed\n");
 
     if (!Graphics::initialize()) {
         Serial::print("UNIVERSEOS: framebuffer initialization failed\n");
