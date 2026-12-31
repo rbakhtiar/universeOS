@@ -66,19 +66,6 @@ static volatile struct limine_rsdp_request rsdp_request = {
     .revision = 0
 };
 
-// Request the higher-half direct map. The Limine base revision is 3,
-// so the RSDP response contains a physical address that must be translated.
-USED SECTION(".limine_requests")
-static volatile struct limine_hhdm_request hhdm_request = {
-    .id = {
-        0xc7b1dd30df4c8b88,
-        0x0a82e883a194f07b,
-        0x48dcf1cb8ad2b852,
-        0x63984e959a98244b
-    },
-    .revision = 0
-};
-
 USED SECTION(".limine_requests_end")
 static volatile uint64_t requests_end[2] = {
     0xadc0e0531bb10d03,
