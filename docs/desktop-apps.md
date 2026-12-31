@@ -1,0 +1,48 @@
+# UniverseOS desktop applications
+
+The current graphical desktop is rendered by the kernel framebuffer driver and
+uses the PS/2 polling input path. Four launchers are available in the bottom dock.
+
+## Files
+
+The Files app lists `README.TXT`, `WELCOME.TXT`, `SYSTEM.LOG`, and `NOTES.TXT`.
+The first three contain built-in demonstration text. `NOTES.TXT` displays
+the most recently saved Notepad content. This is a small in-memory demo VFS,
+not a disk-backed filesystem; contents are lost on reboot.
+
+## Terminal
+
+The Terminal app accepts keyboard input and supports:
+
+- `help` — list commands
+- `ls` — list virtual files
+- `clear` — clear the current output
+- `date` and `time` — read the CMOS RTC
+- `uptime` — show PIT tick-derived uptime
+- `about` — show system identification
+- `cat README.TXT` — print the built-in readme summary
+- `echo TEXT` — echo text
+
+## Clock
+
+The Clock app reads the CMOS real-time clock, handles BCD and 12/24-hour
+register formats, and displays kernel uptime. Its screen refreshes once per
+second using PIT ticks.
+
+## Notepad
+
+Notepad accepts printable keyboard input and line breaks, supports backspace,
+and has a Save control. Save copies the current text into a RAM-backed note
+that is visible as `NOTES.TXT` in Files. It does not survive reboot.
+
+## Input and window behavior
+
+- Click an app icon in the bottom dock to launch it.
+- Drag the title bar to move a window.
+- Click the red title-bar control to close a window.
+- Press Escape to close the current window; press Escape again to reopen Home.
+- Use the keyboard in Terminal and Notepad.
+
+These are kernel-resident prototype applications. User-mode processes,
+preemptive multitasking, a persistent VFS, storage drivers and USB input are
+not yet implemented.
