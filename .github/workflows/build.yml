@@ -95,6 +95,7 @@ jobs:
             "UNIVERSEOS: virtual memory self-test passed"
             "UNIVERSEOS: kernel heap self-test passed"
             "UNIVERSEOS: timer interrupt self-test passed"
+            "UNIVERSEOS: desktop apps ready Files Terminal Clock Notepad"
             "UNIVERSEOS_BOOT_OK"
           )
           for memory_mb in 128 512 2048; do
