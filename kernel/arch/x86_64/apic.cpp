@@ -8,6 +8,7 @@ constexpr uint32_t IA32_APIC_BASE_MSR = 0x1B;
 constexpr uint64_t APIC_BASE_ENABLE = 1ULL << 11;
 constexpr uint64_t APIC_X2_ENABLE = 1ULL << 10;
 constexpr uint64_t APIC_PHYSICAL_MASK = 0x000FFFFFFFFFF000ULL;
+constexpr uint64_t APIC_MSR_BASE_MASK = 0x0000000FFFFFF000ULL;
 constexpr uint64_t LAPIC_VA = 0x0000600000000000ULL;
 constexpr uint64_t IOAPIC_VA_BASE = LAPIC_VA + 0x10000;
 constexpr uint32_t LAPIC_SVR = 0x0F0;
@@ -83,7 +84,7 @@ bool initialize(const ACPI::MadtInfo& madt) {
     uint64_t local_physical = madt.has_local_apic_address_override
         ? madt.local_apic_address_override : madt.local_apic_address;
     if (local_physical == 0 || (local_physical & 0xFFF) != 0 ||
-        (local_physical & ~APIC_PHYSICAL_MASK) != 0)
+        (local_physical & ~APIC_MSR_BASE_MASK) != 0)
         return false;
 
     for (uint32_t i = 0; i < madt.io_apic_count; ++i) {
@@ -112,8 +113,8 @@ bool initialize(const ACPI::MadtInfo& madt) {
     }
 
     const uint64_t local_page = local_physical & ~(VirtualMemory::PAGE_SIZE - 1);
-    apic_base_msr = (apic_base_msr & ~APIC_PHYSICAL_MASK) |
-        (local_page & APIC_PHYSICAL_MASK) | APIC_BASE_ENABLE;
+    apic_base_msr = (apic_base_msr & ~APIC_MSR_BASE_MASK) |
+        (local_page & APIC_MSR_BASE_MASK) | APIC_BASE_ENABLE;
     write_msr(IA32_APIC_BASE_MSR, apic_base_msr);
     if ((read_msr(IA32_APIC_BASE_MSR) & APIC_BASE_ENABLE) == 0)
         return false;
