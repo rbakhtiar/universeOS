@@ -1542,6 +1542,7 @@ extern "C" void kernel_main() {
                                 Serial::print(root_info.is_xsdt ? "XSDT entries=" : "RSDT entries=");
                                 Serial::print_u64(root_info.entry_count);
                                 Serial::print("\n");
+                                (void)discover_and_initialize_apic(root_bytes, available, root_info);
                             } else {
                                 Serial::print("UNIVERSEOS: ACPI root table invalid\n");
                             }
