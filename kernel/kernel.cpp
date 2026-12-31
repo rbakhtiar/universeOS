@@ -1188,6 +1188,8 @@ extern "C" void kernel_main() {
         for (;;) cpu_pause();
     }
     Serial::print("UNIVERSEOS: virtual memory manager initialized\n");
+    Serial::print("UNIVERSEOS: NX page protection ");
+    Serial::print(VirtualMemory::supports_no_execute() ? "enabled\n" : "unavailable\n");
     if (!VirtualMemory::self_test()) {
         Serial::print("UNIVERSEOS: virtual memory self-test failed\n");
         for (;;) cpu_pause();
