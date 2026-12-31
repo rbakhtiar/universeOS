@@ -25,6 +25,10 @@ arch_halt:
     hlt
     ret
 
+; APIC spurious vector: no EOI is required by the architecture.
+apic_spurious_stub:
+    iretq
+
 %macro ISR_NOERR 1
 GLOBAL isr_stub_%1
 isr_stub_%1:
