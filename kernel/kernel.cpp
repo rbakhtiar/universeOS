@@ -974,8 +974,19 @@ namespace Desktop {
                 ++boot_wallpaper_count;
             }
         }
+        size_t valid_count=0;
+        for(size_t i=0;i<boot_wallpaper_count;++i) {
+            if(!decode_wallpaper_ppm(boot_wallpapers[i])) continue;
+            if(valid_count!=i) boot_wallpapers[valid_count]=boot_wallpapers[i];
+            ++valid_count;
+        }
+        boot_wallpaper_count=valid_count;
+        decoded_width=0;
+        decoded_height=0;
         Serial::print("UNIVERSEOS: wallpaper modules loaded=");
         Serial::print_u64(boot_wallpaper_count);
+        Serial::print("\nUNIVERSEOS: wallpaper images validated=");
+        Serial::print_u64(valid_count);
         Serial::print("\n");
     }
 
