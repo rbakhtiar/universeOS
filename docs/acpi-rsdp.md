@@ -13,29 +13,32 @@ map ACPI reclaimable memory, so the kernel must not blindly dereference
 `physical_address + hhdm_offset`.
 
 After the physical and virtual memory managers are initialized, UniverseOS
-maps the two physical pages that can contain the bounded RSDP structure at a
-reserved, read-only, non-executable kernel virtual address. This mapping is
-kept available for subsequent ACPI table work.
+maps the RSDP and selected root table into a reserved kernel virtual range.
+The mappings are read-only and non-executable when NX is supported. Root
+table mappings are bounded to a maximum declared size of 1 MiB.
 
-## Validated parser capabilities
+## Implemented validation
 
-The ACPI parser now provides host-testable validation for:
 - RSDP signature, legacy checksum, revision, length and extended checksum.
 - Generic System Description Table (SDT) header length and checksum.
-- XSDT and RSDT signatures and entry-array alignment.
+- XSDT/RSDT signatures and entry-array alignment.
 - 64-bit XSDT and 32-bit RSDT physical-address extraction.
 - Bounds checks for mapped length, entry count and entry index.
 - Rejection of null root-table entries and malformed table payloads.
+- Boot-time mapping and validation of the selected XSDT/RSDT.
+- QEMU CI requires successful RSDP and root-table validation at 128 MiB,
+  512 MiB and 2 GiB RAM configurations.
 
-SDT parsing is currently a parser capability with host-side coverage. The
-kernel has not yet mapped and enumerated the XSDT/RSDT entries at boot.
+The host-side ACPI test suite covers valid ACPI 1.0/2.0+ RSDPs, valid XSDT and
+RSDT fixtures, malformed signatures, bad checksums, invalid lengths, partial
+entry payloads, short buffers, out-of-range indices and null entries.
 
 ## Not yet implemented
 
-- Runtime XSDT/RSDT enumeration and referenced-table discovery.
+- Enumerating referenced tables and validating every referenced SDT.
 - MADT parsing and processor / I/O APIC topology discovery.
 - LAPIC/IOAPIC MMIO mapping and interrupt routing.
 - General ACPI power management (FADT/DSDT/SSDT), sleep states, or battery data.
 
-A validated RSDP does not mean APIC support or general ACPI power-management
-support is complete.
+A validated root table does not mean APIC support or general ACPI
+power-management support is complete.
