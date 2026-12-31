@@ -60,7 +60,7 @@ jobs:
             tools/pmm_host_test.cpp -o build/pmm_host_test
           build/pmm_host_test
 
-      - name: Run host-side ACPI RSDP parser tests
+      - name: Run host-side ACPI table and MADT parser tests
         run: |
           g++ -std=c++20 -O2 -Wall -Wextra -Werror \
             -Ikernel \
