@@ -854,8 +854,9 @@ namespace Desktop {
     static bool file_view_open = false;
     static uint64_t last_clock_second = UINT64_MAX;
     static uint8_t wallpaper = 0;
-    static constexpr const char* FILE_NAMES[4] = {
-        "README.TXT", "WELCOME.TXT", "SYSTEM.LOG", "NOTES.TXT"
+    static constexpr const char* FILE_NAMES[7] = {
+        "README.TXT", "WELCOME.TXT", "SYSTEM.LOG", "NOTES.TXT",
+        "AURORA.WALL", "MIDNIGHT.WALL", "EMBER.WALL"
     };
 
     static void set_status(const char* message) {
@@ -1032,25 +1033,28 @@ namespace Desktop {
         if(index==0) return "UNIVERSEOS\nX86-64 KERNEL PROTOTYPE\nBOOTED THROUGH LIMINE.\n";
         if(index==1) return "WELCOME TO UNIVERSEOS.\nUSE THE DOCK TO OPEN APPS.\n";
         if(index==2) return "BOOT: OK\nMEMORY: INITIALIZED\nACPI: PARSED\n";
+        if(index==4) return "SYSTEM WALLPAPER: AURORA\nA COOL TEAL DESKTOP THEME.";
+        if(index==5) return "SYSTEM WALLPAPER: MIDNIGHT\nA DEEP BLUE DESKTOP THEME.";
+        if(index==6) return "SYSTEM WALLPAPER: EMBER\nA WARM DUSK DESKTOP THEME.";
         return saved_note_length ? saved_note : "NO SAVED NOTE YET.\nOPEN NOTEPAD TO WRITE ONE.";
     }
     static void draw_files() {
-        Graphics::text(wx+20,wy+55,"VIRTUAL FILE SYSTEM",Color::GOLD);
-        Graphics::text(wx+20,wy+77,"SELECT A FILE TO OPEN",Color::MUTED);
+        Graphics::text(wx+20,wy+55,"SYSTEM FILES",Color::GOLD);
+        Graphics::text(wx+20,wy+77,"SELECT A FILE - WALL FILES APPLY THEMES",Color::MUTED);
         if(file_view_open) {
             Graphics::rect(wx+18,wy+92,WW-36,1,0x40516A);
             Graphics::text(wx+22,wy+104,"BACKSPACE: BACK TO FILE LIST",Color::GOLD);
             draw_multiline(file_content(selected_file),wx+22,wy+132,78,14,Color::WHITE);
         } else {
-            for(int i=0;i<4;++i) {
-                const int y=wy+105+i*43;
-                Graphics::rect(wx+20,y-7,WW-40,34,i==selected_file?0x26384D:0x152236);
-                Graphics::outline(wx+20,y-7,WW-40,34,i==selected_file?Color::GOLD:0x34465D);
-                Graphics::text(wx+34,y+5,FILE_NAMES[i],Color::WHITE);
-                Graphics::text(wx+WW-95,y+5,"OPEN",Color::GOLD);
+            for(int i=0;i<7;++i) {
+                const int y=wy+101+i*31;
+                Graphics::rect(wx+20,y-5,WW-40,27,i==selected_file?0x26384D:0x152236);
+                Graphics::outline(wx+20,y-5,WW-40,27,i==selected_file?Color::GOLD:0x34465D);
+                Graphics::text(wx+34,y+4,FILE_NAMES[i],Color::WHITE);
+                Graphics::text(wx+WW-95,y+4,i>=4?"APPLY":"OPEN",Color::GOLD);
             }
         }
-        Graphics::text(wx+20,wy+322,"FILES ARE CURRENTLY IN-MEMORY DEMO CONTENT",Color::MUTED);
+        Graphics::text(wx+20,wy+322,"DEMO FILE CATALOG - NO DISK DRIVER YET",Color::MUTED);
     }
     static void terminal_command() {
         terminal_output[0]=0;
@@ -1184,11 +1188,19 @@ namespace Desktop {
             if(inside(mx,my,wx,wy,WW,32)){dragging=true;drag_x=mx-wx;drag_y=my-wy;return;}
             if(active_app==App::Files) {
                 if(file_view_open&&inside(mx,my,wx+15,wy+94,WW-30,34)){file_view_open=false;redraw_window_layer();return;}
-                if(!file_view_open)for(int i=0;i<4;++i)if(inside(mx,my,wx+20,wy+98+i*43,WW-40,38)){
-                    selected_file=i;file_view_open=true;redraw_window_layer();return;
+                if(!file_view_open)for(int i=0;i<7;++i)if(inside(mx,my,wx+20,wy+96+i*31,WW-40,27)){
+                    selected_file=i;
+                    if(i>=4){wallpaper=static_cast<uint8_t>(i-4);set_status("WALLPAPER APPLIED");}
+                    else file_view_open=true;
+                    redraw_window_layer();return;
                 }
             } else if(active_app==App::Notepad&&inside(mx,my,wx+WW-108,wy+42,86,30)) {
                 save_note();redraw_window_layer();return;
+            } else if(active_app==App::Settings) {
+                if(inside(mx,my,wx+20,wy+103,WW-40,38)){wallpaper=0;set_status("AURORA WALLPAPER");redraw_window_layer();return;}
+                if(inside(mx,my,wx+20,wy+151,WW-40,38)){wallpaper=1;set_status("MIDNIGHT WALLPAPER");redraw_window_layer();return;}
+                if(inside(mx,my,wx+20,wy+199,WW-40,38)){wallpaper=2;set_status("EMBER WALLPAPER");redraw_window_layer();return;}
+                if(inside(mx,my,wx+20,wy+258,WW-40,42)){launch(App::Files);set_status("SELECT A .WALL FILE");redraw_window_layer();return;}
             } else if(active_app==App::Terminal) input_focused=inside(mx,my,wx+15,wy+125,WW-30,50);
             else input_focused=inside(mx,my,wx,wy,WW,WH);
         }
