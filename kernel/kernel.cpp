@@ -6,6 +6,7 @@
 #include "arch/x86_64/cpu.hpp"
 #include "arch/x86_64/idt.hpp"
 #include "arch/x86_64/vmm.hpp"
+#include "mm/heap.hpp"
 
 // ============================================================
 // UNIVERSEOS KERNEL
@@ -1192,6 +1193,17 @@ extern "C" void kernel_main() {
         for (;;) cpu_pause();
     }
     Serial::print("UNIVERSEOS: virtual memory self-test passed\n");
+
+    if (!KernelHeap::initialize()) {
+        Serial::print("UNIVERSEOS: kernel heap initialization failed\\n");
+        for (;;) cpu_pause();
+    }
+    Serial::print("UNIVERSEOS: kernel heap initialized (16 MiB)\\n");
+    if (!KernelHeap::self_test()) {
+        Serial::print("UNIVERSEOS: kernel heap self-test failed\\n");
+        for (;;) cpu_pause();
+    }
+    Serial::print("UNIVERSEOS: kernel heap self-test passed\\n");
 
     if (!Graphics::initialize()) {
         Serial::print("UNIVERSEOS: framebuffer initialization failed\n");
