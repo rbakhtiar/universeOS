@@ -1444,12 +1444,12 @@ extern "C" void kernel_main() {
                 Serial::print("UNIVERSEOS: ACPI RSDP validated revision=");
                 Serial::print_u64(firmware_acpi.revision);
                 Serial::print(firmware_acpi.has_xsdt
-                    ? " XSDT available\\n" : " RSDT available\\n");
+                    ? " XSDT available\n" : " RSDT available\n");
             } else {
-                Serial::print("UNIVERSEOS: ACPI RSDP present but invalid\\n");
+                Serial::print("UNIVERSEOS: ACPI RSDP present but invalid\n");
             }
         } else {
-            Serial::print("UNIVERSEOS: ACPI RSDP temporary mapping failed\\n");
+            Serial::print("UNIVERSEOS: ACPI RSDP temporary mapping failed\n");
         }
 
         if (second_mapped)
@@ -1457,7 +1457,7 @@ extern "C" void kernel_main() {
         if (first_mapped)
             VirtualMemory::unmap_page(ACPI_TEMP_VA);
     } else {
-        Serial::print("UNIVERSEOS: ACPI RSDP unavailable from bootloader\\n");
+        Serial::print("UNIVERSEOS: ACPI RSDP unavailable from bootloader\n");
     }
 
     if (!KernelHeap::initialize()) {
