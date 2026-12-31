@@ -1280,10 +1280,10 @@ extern "C" void kernel_main() {
         halt_forever();
     }
     if (!CPU::self_test()) {
-        Serial::print("UNIVERSEOS: CPU discovery self-test failed\\n");
+        Serial::print("UNIVERSEOS: CPU discovery self-test failed\n");
         halt_forever();
     }
-    Serial::print("UNIVERSEOS: CPU discovery self-test passed\\n");
+    Serial::print("UNIVERSEOS: CPU discovery self-test passed\n");
     if (!IDT::initialize()) {
         Serial::print("UNIVERSEOS: IDT initialization failed\n");
         halt_forever();
