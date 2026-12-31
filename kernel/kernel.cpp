@@ -57,6 +57,11 @@ static volatile struct limine_memmap_request memory_map_request = {
 
 // Request the firmware ACPI Root System Description Pointer (RSDP).
 USED SECTION(".limine_requests")
+static volatile struct limine_module_request wallpaper_module_request = {
+    .id = LIMINE_MODULE_REQUEST,
+    .revision = 0
+};
+
 static volatile struct limine_rsdp_request rsdp_request = {
     .id = {
         0xc7b1dd30df4c8b88,
@@ -858,6 +863,120 @@ namespace Desktop {
         "README.TXT", "WELCOME.TXT", "SYSTEM.LOG", "NOTES.TXT",
         "AURORA.WALL", "MIDNIGHT.WALL", "EMBER.WALL"
     };
+    static constexpr size_t MAX_BOOT_WALLPAPERS = 4;
+    static constexpr uint32_t MAX_WALLPAPER_DIMENSION = 256;
+    struct BootWallpaper { const uint8_t* data; size_t size; char name[40]; };
+    static BootWallpaper boot_wallpapers[MAX_BOOT_WALLPAPERS] = {};
+    static size_t boot_wallpaper_count = 0;
+    static uint32_t decoded_wallpaper[MAX_WALLPAPER_DIMENSION * MAX_WALLPAPER_DIMENSION];
+    static uint32_t decoded_width = 0, decoded_height = 0;
+    static bool custom_wallpaper = false;
+
+    static bool ppm_token(const uint8_t* data, size_t size, size_t& pos,
+                          char* token, size_t capacity) {
+        while (pos < size) {
+            if (data[pos] == '#') {
+                while (pos < size && data[pos] != '\n') ++pos;
+            } else if (data[pos] == ' ' || data[pos] == '\t' ||
+                       data[pos] == '\r' || data[pos] == '\n') {
+                ++pos;
+            } else break;
+        }
+        if (pos >= size || capacity < 2) return false;
+        size_t n = 0;
+        while (pos < size && data[pos] != ' ' && data[pos] != '\t' &&
+               data[pos] != '\r' && data[pos] != '\n' && data[pos] != '#') {
+            if (n + 1 >= capacity) return false;
+            token[n++] = static_cast<char>(data[pos++]);
+        }
+        token[n] = 0;
+        return n != 0;
+    }
+
+    static bool ppm_number(const uint8_t* data, size_t size, size_t& pos,
+                           uint32_t& value) {
+        char token[16];
+        if (!ppm_token(data,size,pos,token,sizeof(token))) return false;
+        uint32_t n = 0;
+        for (size_t i=0; token[i]; ++i) {
+            if (token[i] < '0' || token[i] > '9') return false;
+            const uint32_t digit = static_cast<uint32_t>(token[i]-'0');
+            if (n > (65535U-digit)/10U) return false;
+            n = n*10U+digit;
+        }
+        value=n;
+        return true;
+    }
+
+    static bool decode_wallpaper_ppm(const BootWallpaper& image) {
+        if (!image.data || image.size == 0 || image.size > 1024U*1024U)
+            return false;
+        size_t pos=0; char magic[8]; uint32_t w=0,h=0,maxv=0;
+        if(!ppm_token(image.data,image.size,pos,magic,sizeof(magic)) ||
+           magic[0]!='P' || magic[1]!='3' || magic[2]!=0 ||
+           !ppm_number(image.data,image.size,pos,w) ||
+           !ppm_number(image.data,image.size,pos,h) ||
+           !ppm_number(image.data,image.size,pos,maxv) ||
+           w==0 || h==0 || w>MAX_WALLPAPER_DIMENSION ||
+           h>MAX_WALLPAPER_DIMENSION || maxv==0 || maxv>65535)
+            return false;
+        for(uint32_t y=0;y<h;++y) for(uint32_t x=0;x<w;++x) {
+            uint32_t r=0,g=0,b=0;
+            if(!ppm_number(image.data,image.size,pos,r) ||
+               !ppm_number(image.data,image.size,pos,g) ||
+               !ppm_number(image.data,image.size,pos,b) ||
+               r>maxv || g>maxv || b>maxv) return false;
+            r=(r*255U+maxv/2U)/maxv;
+            g=(g*255U+maxv/2U)/maxv;
+            b=(b*255U+maxv/2U)/maxv;
+            decoded_wallpaper[y*MAX_WALLPAPER_DIMENSION+x]=(r<<16)|(g<<8)|b;
+        }
+        decoded_width=w; decoded_height=h;
+        return true;
+    }
+
+    static bool apply_boot_wallpaper(size_t index) {
+        if(index>=boot_wallpaper_count || !decode_wallpaper_ppm(boot_wallpapers[index]))
+            return false;
+        custom_wallpaper=true;
+        return true;
+    }
+
+    static void initialize_wallpaper_files() {
+        boot_wallpaper_count=0;
+        auto* response=wallpaper_module_request.response;
+        if(response && response->modules) {
+            const uint64_t count=response->module_count<MAX_BOOT_WALLPAPERS
+                ? response->module_count : MAX_BOOT_WALLPAPERS;
+            for(uint64_t i=0;i<count;++i) {
+                auto* file=response->modules[i];
+                if(!file || !file->address || !file->path || !file->size ||
+                   file->size>1024U*1024U) continue;
+                const char* path=file->path;
+                size_t start=0;
+                for(size_t p=0;path[p];++p) if(path[p]=='/') start=p+1;
+                size_t n=0;
+                while(path[start+n] && n+1<sizeof(boot_wallpapers[0].name)) {
+                    boot_wallpapers[boot_wallpaper_count].name[n]=path[start+n]; ++n;
+                }
+                boot_wallpapers[boot_wallpaper_count].name[n]=0;
+                if(n<5 || boot_wallpapers[boot_wallpaper_count].name[n-4]!='.' ||
+                   (boot_wallpapers[boot_wallpaper_count].name[n-3]!='p' &&
+                    boot_wallpapers[boot_wallpaper_count].name[n-3]!='P') ||
+                   (boot_wallpapers[boot_wallpaper_count].name[n-2]!='p' &&
+                    boot_wallpapers[boot_wallpaper_count].name[n-2]!='P') ||
+                   (boot_wallpapers[boot_wallpaper_count].name[n-1]!='m' &&
+                    boot_wallpapers[boot_wallpaper_count].name[n-1]!='M')) continue;
+                boot_wallpapers[boot_wallpaper_count].data=
+                    static_cast<const uint8_t*>(file->address);
+                boot_wallpapers[boot_wallpaper_count].size=static_cast<size_t>(file->size);
+                ++boot_wallpaper_count;
+            }
+        }
+        Serial::print("UNIVERSEOS: wallpaper modules loaded=");
+        Serial::print_u64(boot_wallpaper_count);
+        Serial::print("\n");
+    }
 
     static void set_status(const char* message) {
         size_t i = 0;
@@ -993,12 +1112,22 @@ namespace Desktop {
     }
     static void draw_background() {
         const int sw=(int)Graphics::width, sh=(int)Graphics::height;
-        if (wallpaper == 1) Graphics::gradient_v(0,0,sw,sh,0x18243D,0x070B15);
-        else if (wallpaper == 2) Graphics::gradient_v(0,0,sw,sh,0x49263B,0x11101E);
-        else Graphics::gradient_v(0,0,sw,sh,0x123A43,0x080D17);
-        if(wallpaper==0) Graphics::gradient_v(sw/5,sh/5,sw*3/5,sh/3,0x174C50,0x10283A);
-        else if(wallpaper==1) Graphics::gradient_v(sw/8,sh/4,sw*3/4,sh/4,0x25385A,0x101B32);
-        else Graphics::gradient_v(sw/8,sh/4,sw*3/4,sh/4,0x713B43,0x2C2037);
+        if(custom_wallpaper && decoded_width && decoded_height) {
+            for(int y=0;y<sh;++y) {
+                const uint32_t sy=static_cast<uint32_t>((static_cast<uint64_t>(y)*decoded_height)/sh);
+                for(int x=0;x<sw;++x) {
+                    const uint32_t sx=static_cast<uint32_t>((static_cast<uint64_t>(x)*decoded_width)/sw);
+                    Graphics::pixel(x,y,decoded_wallpaper[sy*MAX_WALLPAPER_DIMENSION+sx]);
+                }
+            }
+        } else {
+            if (wallpaper == 1) Graphics::gradient_v(0,0,sw,sh,0x18243D,0x070B15);
+            else if (wallpaper == 2) Graphics::gradient_v(0,0,sw,sh,0x49263B,0x11101E);
+            else Graphics::gradient_v(0,0,sw,sh,0x123A43,0x080D17);
+            if(wallpaper==0) Graphics::gradient_v(sw/5,sh/5,sw*3/5,sh/3,0x174C50,0x10283A);
+            else if(wallpaper==1) Graphics::gradient_v(sw/8,sh/4,sw*3/4,sh/4,0x25385A,0x101B32);
+            else Graphics::gradient_v(sw/8,sh/4,sw*3/4,sh/4,0x713B43,0x2C2037);
+        }
         Graphics::gradient_v(0,0,sw,36,0x22344A,0x111B2A);
         Graphics::rect(0,35,sw,1,Color::GOLD);
         draw_raven_mark(10,7);
@@ -1046,15 +1175,17 @@ namespace Desktop {
             Graphics::text(wx+22,wy+104,"BACKSPACE: BACK TO FILE LIST",Color::GOLD);
             draw_multiline(file_content(selected_file),wx+22,wy+132,78,14,Color::WHITE);
         } else {
-            for(int i=0;i<7;++i) {
-                const int y=wy+101+i*31;
-                Graphics::rect(wx+20,y-5,WW-40,27,i==selected_file?0x26384D:0x152236);
-                Graphics::outline(wx+20,y-5,WW-40,27,i==selected_file?Color::GOLD:0x34465D);
-                Graphics::text(wx+34,y+4,FILE_NAMES[i],Color::WHITE);
-                Graphics::text(wx+WW-95,y+4,i>=4?"APPLY":"OPEN",Color::GOLD);
+            const size_t total=7+boot_wallpaper_count;
+            for(size_t i=0;i<total;++i) {
+                const int y=wy+98+static_cast<int>(i)*20;
+                const char* name=i<7?FILE_NAMES[i]:boot_wallpapers[i-7].name;
+                Graphics::rect(wx+20,y-3,WW-40,18,static_cast<int>(i)==selected_file?0x26384D:0x152236);
+                Graphics::outline(wx+20,y-3,WW-40,18,static_cast<int>(i)==selected_file?Color::GOLD:0x34465D);
+                Graphics::text(wx+34,y+1,name,Color::WHITE);
+                Graphics::text(wx+WW-95,y+1,i>=7?"WALLPAPER":(i>=4?"APPLY":"OPEN"),Color::GOLD);
             }
         }
-        Graphics::text(wx+20,wy+322,"DEMO FILE CATALOG - NO DISK DRIVER YET",Color::MUTED);
+        Graphics::text(wx+20,wy+322,"BOOT FILES: P3 PPM WALLPAPERS",Color::MUTED);
     }
     static void terminal_command() {
         terminal_output[0]=0;
@@ -1188,18 +1319,22 @@ namespace Desktop {
             if(inside(mx,my,wx,wy,WW,32)){dragging=true;drag_x=mx-wx;drag_y=my-wy;return;}
             if(active_app==App::Files) {
                 if(file_view_open&&inside(mx,my,wx+15,wy+94,WW-30,34)){file_view_open=false;redraw_window_layer();return;}
-                if(!file_view_open)for(int i=0;i<7;++i)if(inside(mx,my,wx+20,wy+96+i*31,WW-40,27)){
-                    selected_file=i;
-                    if(i>=4){wallpaper=static_cast<uint8_t>(i-4);set_status("WALLPAPER APPLIED");render();}
+                if(!file_view_open)for(size_t i=0;i<7+boot_wallpaper_count;++i)
+                    if(inside(mx,my,wx+20,wy+95+static_cast<int>(i)*20,WW-40,18)){
+                    selected_file=static_cast<int>(i);
+                    if(i>=7) {
+                        if(apply_boot_wallpaper(i-7)){set_status("IMAGE WALLPAPER APPLIED");render();}
+                        else {set_status("UNSUPPORTED OR INVALID PPM IMAGE");redraw_window_layer();}
+                    } else if(i>=4){custom_wallpaper=false;wallpaper=static_cast<uint8_t>(i-4);set_status("WALLPAPER APPLIED");render();}
                     else {file_view_open=true;redraw_window_layer();}
                     return;
                 }
             } else if(active_app==App::Notepad&&inside(mx,my,wx+WW-108,wy+42,86,30)) {
                 save_note();redraw_window_layer();return;
             } else if(active_app==App::Settings) {
-                if(inside(mx,my,wx+20,wy+103,WW-40,38)){wallpaper=0;set_status("AURORA WALLPAPER");render();return;}
-                if(inside(mx,my,wx+20,wy+151,WW-40,38)){wallpaper=1;set_status("MIDNIGHT WALLPAPER");render();return;}
-                if(inside(mx,my,wx+20,wy+199,WW-40,38)){wallpaper=2;set_status("EMBER WALLPAPER");render();return;}
+                if(inside(mx,my,wx+20,wy+103,WW-40,38)){custom_wallpaper=false;wallpaper=0;set_status("AURORA WALLPAPER");render();return;}
+                if(inside(mx,my,wx+20,wy+151,WW-40,38)){custom_wallpaper=false;wallpaper=1;set_status("MIDNIGHT WALLPAPER");render();return;}
+                if(inside(mx,my,wx+20,wy+199,WW-40,38)){custom_wallpaper=false;wallpaper=2;set_status("EMBER WALLPAPER");render();return;}
                 if(inside(mx,my,wx+20,wy+258,WW-40,42)){launch(App::Files);set_status("SELECT A .WALL FILE");redraw_window_layer();return;}
             } else if(active_app==App::Terminal) input_focused=inside(mx,my,wx+15,wy+125,WW-30,50);
             else input_focused=inside(mx,my,wx,wy,WW,WH);
@@ -1617,6 +1752,7 @@ extern "C" void kernel_main() {
         halt_forever();
     }
 
+    Desktop::initialize_wallpaper_files();
     Desktop::initialize();
     Mouse::initialize_position();
 
