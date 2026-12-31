@@ -8,6 +8,7 @@ constexpr size_t HEAP_PAGES = 4096; // 16 MiB virtual heap.
 constexpr size_t PAGE_SIZE = 4096;
 constexpr size_t BITMAP_BYTES = HEAP_PAGES / 8;
 uint8_t allocation_bitmap[BITMAP_BYTES];
+uint16_t allocation_lengths[HEAP_PAGES];
 bool initialized = false;
 size_t allocated_pages = 0;
 
@@ -35,6 +36,8 @@ bool initialize() {
 
     for (size_t i = 0; i < BITMAP_BYTES; ++i)
         allocation_bitmap[i] = 0;
+    for (size_t i = 0; i < HEAP_PAGES; ++i)
+        allocation_lengths[i] = 0;
 
     // Never claim a virtual address that the bootloader or kernel already uses.
     for (size_t i = 0; i < HEAP_PAGES; ++i) {
@@ -102,6 +105,7 @@ void* allocate(size_t bytes) {
 
     for (size_t i = 0; i < pages; ++i)
         bit_set(run_start + i);
+    allocation_lengths[run_start] = static_cast<uint16_t>(pages);
     allocated_pages += pages;
     return reinterpret_cast<void*>(HEAP_BASE + run_start * PAGE_SIZE);
 }
@@ -118,7 +122,8 @@ bool deallocate(void* address, size_t bytes) {
 
     const size_t start = static_cast<size_t>((value - HEAP_BASE) / PAGE_SIZE);
     const size_t pages = (bytes + PAGE_SIZE - 1) / PAGE_SIZE;
-    if (pages == 0 || pages > HEAP_PAGES - start)
+    if (pages == 0 || pages > HEAP_PAGES - start ||
+        allocation_lengths[start] != pages)
         return false;
 
     for (size_t i = 0; i < pages; ++i)
@@ -132,6 +137,7 @@ bool deallocate(void* address, size_t bytes) {
             return false;
     }
 
+    allocation_lengths[start] = 0;
     for (size_t i = 0; i < pages; ++i) {
         uint64_t physical = 0;
         if (!VirtualMemory::unmap_page(value + i * PAGE_SIZE, &physical))
