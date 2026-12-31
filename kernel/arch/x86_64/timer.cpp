@@ -8,8 +8,8 @@ constexpr uint16_t PIC_SLAVE_DATA = 0xA1;
 constexpr uint16_t PIT_CHANNEL0 = 0x40;
 constexpr uint16_t PIT_COMMAND = 0x43;
 constexpr uint8_t PIC_EOI = 0x20;
-constexpr uint16_t PIT_INPUT_HZ = 1193182;
-constexpr uint16_t PIT_DIVISOR = PIT_INPUT_HZ / 100;
+constexpr uint32_t PIT_INPUT_HZ = 1193182;
+constexpr uint16_t PIT_DIVISOR = static_cast<uint16_t>(PIT_INPUT_HZ / 100);
 
 volatile uint64_t timer_ticks = 0;
 bool initialized = false;
