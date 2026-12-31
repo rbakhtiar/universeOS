@@ -38,11 +38,12 @@ uint64_t* table_pointer(uint64_t entry) {
     return static_cast<uint64_t*>(physical_pointer(entry & ADDRESS_MASK));
 }
 
-uint64_t* ensure_child(uint64_t* parent, uint16_t index) {
+uint64_t* ensure_child(uint64_t* parent, uint16_t index, bool user) {
     uint64_t entry = parent[index];
     if (entry & ENTRY_PRESENT) {
         if (entry & ENTRY_HUGE)
             return nullptr;
+        if (user) parent[index] = entry | ENTRY_USER;
         return table_pointer(entry);
     }
 
@@ -57,7 +58,8 @@ uint64_t* ensure_child(uint64_t* parent, uint16_t index) {
     for (size_t i = 0; i < 512; ++i)
         child[i] = 0;
 
-    parent[index] = (frame & ADDRESS_MASK) | TABLE_FLAGS;
+    parent[index] = (frame & ADDRESS_MASK) | TABLE_FLAGS |
+                    (user ? ENTRY_USER : 0);
     asm volatile("mfence" : : : "memory");
     return child;
 }
@@ -126,11 +128,12 @@ bool map_page(uint64_t virtual_address, uint64_t physical_address, uint64_t flag
     const uint16_t i2 = (virtual_address >> 21) & 0x1FF;
     const uint16_t i1 = (virtual_address >> 12) & 0x1FF;
 
-    auto* pdpt = ensure_child(root_table, i4);
+    const bool user = (flags & PAGE_USER) != 0;
+    auto* pdpt = ensure_child(root_table, i4, user);
     if (!pdpt) return false;
-    auto* pd = ensure_child(pdpt, i3);
+    auto* pd = ensure_child(pdpt, i3, user);
     if (!pd) return false;
-    auto* pt = ensure_child(pd, i2);
+    auto* pt = ensure_child(pd, i2, user);
     if (!pt) return false;
 
     if (pt[i1] & ENTRY_PRESENT)
