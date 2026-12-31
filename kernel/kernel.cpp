@@ -1367,15 +1367,15 @@ extern "C" void kernel_main() {
             if (ACPI::inspect_rsdp(rsdp_virtual, firmware_acpi)) {
                 Serial::print("UNIVERSEOS: ACPI RSDP validated revision=");
                 Serial::print_u64(firmware_acpi.revision);
-                Serial::print(firmware_acpi.has_xsdt ? " XSDT available\\n" : " RSDT available\\n");
+                Serial::print(firmware_acpi.has_xsdt ? " XSDT available\n" : " RSDT available\n");
             } else {
-                Serial::print("UNIVERSEOS: ACPI RSDP present but invalid\\n");
+                Serial::print("UNIVERSEOS: ACPI RSDP present but invalid\n");
             }
         } else {
             Serial::print("UNIVERSEOS: ACPI RSDP address overflow\\n");
         }
     } else {
-        Serial::print("UNIVERSEOS: ACPI RSDP or HHDM unavailable from bootloader\\n");
+        Serial::print("UNIVERSEOS: ACPI RSDP or HHDM unavailable from bootloader\n");
     }    const CPU::Information& cpu = CPU::information();
     Serial::print("UNIVERSEOS: CPU vendor=");
     Serial::print(cpu.vendor);
