@@ -16,6 +16,7 @@ struct __attribute__((packed)) IDTR {
 };
 alignas(16) IDTEntry entries[256]{};
 extern "C" void* isr_stub_table[];
+extern "C" void* irq_stub_table[];
 
 static void set_gate(uint8_t vector, uintptr_t handler, uint16_t code_selector) {
     IDTEntry& gate = entries[vector];
@@ -34,9 +35,16 @@ bool initialize() {
     asm volatile("mov %%cs, %0" : "=r"(code_selector));
     if (code_selector == 0)
         return false;
+
     for (uint32_t vector = 0; vector < 32; ++vector)
         set_gate(static_cast<uint8_t>(vector),
                  reinterpret_cast<uintptr_t>(isr_stub_table[vector]), code_selector);
+
+    // Remapped legacy PIC IRQs occupy vectors 32 through 47.
+    for (uint32_t irq = 0; irq < 16; ++irq)
+        set_gate(static_cast<uint8_t>(32 + irq),
+                 reinterpret_cast<uintptr_t>(irq_stub_table[irq]), code_selector);
+
     const IDTR descriptor = {
         static_cast<uint16_t>(sizeof(entries) - 1),
         reinterpret_cast<uint64_t>(entries)
