@@ -17,6 +17,7 @@ constexpr uint32_t LAPIC_LVT_TIMER = 0x320;
 constexpr uint32_t LAPIC_LVT_THERMAL = 0x330;
 constexpr uint32_t LAPIC_LVT_PERF = 0x340;
 constexpr uint32_t LAPIC_LVT_LINT0 = 0x350;
+constexpr uint32_t LVT_DELIVERY_EXTINT = 7U << 8;
 constexpr uint32_t LAPIC_LVT_LINT1 = 0x360;
 constexpr uint32_t LAPIC_LVT_ERROR = 0x370;
 constexpr uint32_t IOAPIC_REG_SELECT = 0x00;
@@ -129,7 +130,9 @@ bool initialize(const ACPI::MadtInfo& madt) {
     lapic_write(LAPIC_LVT_TIMER, 1U << 16);
     lapic_write(LAPIC_LVT_THERMAL, 1U << 16);
     lapic_write(LAPIC_LVT_PERF, 1U << 16);
-    lapic_write(LAPIC_LVT_LINT0, 1U << 16);
+    // Route the legacy 8259 PIC through LINT0 in virtual-wire ExtINT mode.
+    // Masking LINT0 here would stop PIC/PIT interrupts once the LAPIC is enabled.
+    lapic_write(LAPIC_LVT_LINT0, LVT_DELIVERY_EXTINT);
     lapic_write(LAPIC_LVT_LINT1, 1U << 16);
     lapic_write(LAPIC_LVT_ERROR, 1U << 16);
     lapic_write(LAPIC_SVR, (1U << 8) | 0xFFU);
