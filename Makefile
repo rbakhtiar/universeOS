@@ -17,7 +17,7 @@ LIMINE_HEADER := $(INCLUDE)/limine.h
 KERNEL := $(BUILD)/kernel.elf
 ISO    := $(BUILD)/universeOS.iso
 
-CPP_SRC  := kernel/kernel.cpp
+CPP_SRC  := kernel/kernel.cpp kernel/arch/x86_64/cpu.cpp
 ASM_SRC  := kernel/arch.asm
 RUST_SRC := kernel/rust_core.rs
 
@@ -81,7 +81,7 @@ $(LIMINE_HEADER): | $(INCLUDE)
 		-o "$@"; \
 	fi
 
-$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/pmm.hpp $(LIMINE_HEADER) | $(BUILD)
+$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/pmm.hpp kernel/arch/x86_64/cpu.hpp $(LIMINE_HEADER) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(CPP_SRC) -o $(CPP_OBJ)
 
 $(ASM_OBJ): $(ASM_SRC) | $(BUILD)

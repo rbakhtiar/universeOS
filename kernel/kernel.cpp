@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <limine.h>
 #include "pmm.hpp"
+#include "cpu.hpp"
 
 // ============================================================
 // UNIVERSEOS KERNEL
@@ -1117,6 +1118,30 @@ extern "C" void kernel_main() {
 
     Serial::initialize();
     Serial::print("UNIVERSEOS: kernel entry\n");
+
+    if (!CPU::initialize()) {
+        Serial::print("UNIVERSEOS: CPUID discovery unavailable\\n");
+        for (;;) cpu_pause();
+    }
+    const CPU::Information& cpu = CPU::information();
+    Serial::print("UNIVERSEOS: CPU vendor=");
+    Serial::print(cpu.vendor);
+    Serial::print(" family=");
+    Serial::print_u64(cpu.family);
+    Serial::print(" model=");
+    Serial::print_u64(cpu.model);
+    Serial::print(" stepping=");
+    Serial::print_u64(cpu.stepping);
+    Serial::print("\\n");
+    Serial::print("UNIVERSEOS: CPU features TSC=");
+    Serial::print(cpu.has_tsc ? "yes" : "no");
+    Serial::print(" APIC=");
+    Serial::print(cpu.has_apic ? "yes" : "no");
+    Serial::print(" NX=");
+    Serial::print(cpu.has_nx ? "yes" : "no");
+    Serial::print(" SSE2=");
+    Serial::print(cpu.has_sse2 ? "yes" : "no");
+    Serial::print("\\n");
 
     if (!memory_map_request.response ||
         !PhysicalMemory::initialize(memory_map_request.response)) {
