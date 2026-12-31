@@ -42,6 +42,100 @@ std::array<std::uint8_t, 36> make_v2() {
     fix_checksum(b.data(), 36, 32);
     return b;
 }
+std::array<std::uint8_t, 64> make_xsdt() {
+    std::array<std::uint8_t, 64> b{};
+    std::memcpy(b.data(), "XSDT", 4);
+    b[4] = 52;
+    b[8] = 1;
+    const std::uint64_t entries[] = {
+        0x1122334455667788ULL, 0x8877665544332211ULL
+    };
+    for (unsigned n = 0; n < 2; ++n) {
+        for (unsigned i = 0; i < 8; ++i)
+            b[36 + n * 8 + i] =
+                static_cast<std::uint8_t>(entries[n] >> (i * 8));
+    }
+    fix_checksum(b.data(), 52, 9);
+    return b;
+}
+
+std::array<std::uint8_t, 44> make_rsdt() {
+    std::array<std::uint8_t, 44> b{};
+    std::memcpy(b.data(), "RSDT", 4);
+    b[4] = 44;
+    b[8] = 1;
+    const std::uint32_t entries[] = {0x00102000, 0x00ABC000};
+    for (unsigned n = 0; n < 2; ++n) {
+        for (unsigned i = 0; i < 4; ++i)
+            b[36 + n * 4 + i] =
+                static_cast<std::uint8_t>(entries[n] >> (i * 8));
+    }
+    fix_checksum(b.data(), 44, 9);
+    return b;
+}
+
+void test_sdt_and_root_tables() {
+    ACPI::SdtInfo sdt{};
+    ACPI::RootTableInfo root{};
+    std::uint64_t address = 0;
+
+    auto xsdt = make_xsdt();
+    check(ACPI::inspect_sdt(xsdt.data(), xsdt.size(), sdt),
+          "accept valid ACPI SDT header and checksum");
+    check(sdt.signature[0] == 'X' && sdt.length == 52 && sdt.revision == 1,
+          "decode SDT signature, length and revision");
+    check(ACPI::inspect_root_table(xsdt.data(), xsdt.size(), root) &&
+              root.is_xsdt && root.entry_count == 2,
+          "accept XSDT with correctly sized 64-bit entries");
+    check(ACPI::read_root_table_entry(xsdt.data(), xsdt.size(), 0, address) &&
+              address == 0x1122334455667788ULL,
+          "read first 64-bit XSDT physical address");
+    check(ACPI::read_root_table_entry(xsdt.data(), xsdt.size(), 1, address) &&
+              address == 0x8877665544332211ULL,
+          "read second 64-bit XSDT physical address");
+    check(!ACPI::read_root_table_entry(xsdt.data(), xsdt.size(), 2, address),
+          "reject XSDT entry index outside the table");
+
+    auto rsdt = make_rsdt();
+    check(ACPI::inspect_root_table(rsdt.data(), rsdt.size(), root) &&
+              !root.is_xsdt && root.entry_count == 2,
+          "accept RSDT with correctly sized 32-bit entries");
+    check(ACPI::read_root_table_entry(rsdt.data(), rsdt.size(), 1, address) &&
+              address == 0x00ABC000,
+          "read and widen 32-bit RSDT physical address");
+
+    auto bad_checksum = xsdt;
+    bad_checksum[40] ^= 0x01;
+    check(!ACPI::inspect_sdt(bad_checksum.data(), bad_checksum.size(), sdt),
+          "reject SDT with invalid checksum");
+
+    check(!ACPI::inspect_sdt(xsdt.data(), 35, sdt),
+          "reject SDT buffer shorter than fixed header");
+    check(!ACPI::inspect_sdt(xsdt.data(), 51, sdt),
+          "reject SDT whose declared length exceeds mapped bytes");
+
+    auto wrong_signature = xsdt;
+    std::memcpy(wrong_signature.data(), "FACP", 4);
+    fix_checksum(wrong_signature.data(), 52, 9);
+    check(!ACPI::inspect_root_table(wrong_signature.data(),
+                                    wrong_signature.size(), root),
+          "reject non-root SDT as XSDT/RSDT");
+
+    auto malformed = rsdt;
+    malformed[4] = 41;
+    fix_checksum(malformed.data(), 41, 9);
+    check(!ACPI::inspect_root_table(malformed.data(), malformed.size(), root),
+          "reject root table with partial entry bytes");
+
+    auto null_entry = make_xsdt();
+    for (unsigned i = 0; i < 8; ++i)
+        null_entry[36 + i] = 0;
+    fix_checksum(null_entry.data(), 52, 9);
+    check(!ACPI::read_root_table_entry(null_entry.data(),
+                                       null_entry.size(), 0, address),
+          "reject null physical address in root table");
+}
+
 }
 
 int main() {
@@ -88,6 +182,8 @@ int main() {
 
     check(!ACPI::inspect_rsdp(nullptr, info), "reject null RSDP pointer");
 
-    std::printf("ACPI RSDP host tests: %u failure(s)\n", failures);
+    test_sdt_and_root_tables();
+
+    std::printf("ACPI host tests: %u failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
 }

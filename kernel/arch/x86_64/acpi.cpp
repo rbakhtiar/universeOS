@@ -3,6 +3,10 @@
 
 namespace ACPI {
 namespace {
+constexpr size_t SDT_HEADER_SIZE = 36;
+constexpr uint32_t MAX_SDT_LENGTH = 1024 * 1024;
+constexpr uint32_t MAX_ROOT_ENTRIES = 4096;
+
 static uint8_t read8(const uint8_t* p, size_t offset) {
     return p[offset];
 }
@@ -25,6 +29,14 @@ static bool checksum_ok(const uint8_t* bytes, size_t length) {
         sum = static_cast<uint8_t>(sum + bytes[i]);
     return sum == 0;
 }
+
+static bool signature_is(const char* actual, const char* expected) {
+    for (size_t i = 0; i < 4; ++i) {
+        if (actual[i] != expected[i])
+            return false;
+    }
+    return true;
+}
 }
 
 bool inspect_rsdp(const void* address, RsdpInfo& out) {
@@ -39,7 +51,6 @@ bool inspect_rsdp(const void* address, RsdpInfo& out) {
             return false;
     }
 
-    // The original ACPI 1.0 structure is exactly 20 bytes.
     if (!checksum_ok(bytes, 20))
         return false;
 
@@ -47,8 +58,6 @@ bool inspect_rsdp(const void* address, RsdpInfo& out) {
     out.rsdt_address = read32(bytes, 16);
 
     if (out.revision >= 2) {
-        // ACPI 2.0+ adds a length and extended checksum. Reject implausible
-        // lengths before scanning memory; the fixed header is 36 bytes.
         const uint32_t length = read32(bytes, 20);
         if (length < 36 || length > 4096 || !checksum_ok(bytes, length)) {
             out = {};
@@ -58,11 +67,90 @@ bool inspect_rsdp(const void* address, RsdpInfo& out) {
         out.has_xsdt = out.xsdt_address != 0;
     }
 
-    // A root table pointer is required for useful ACPI discovery.
     if (out.has_xsdt || out.rsdt_address != 0)
         return true;
 
     out = {};
     return false;
+}
+
+bool inspect_sdt(const void* address, size_t available, SdtInfo& out) {
+    out = {};
+    if (!address || available < SDT_HEADER_SIZE)
+        return false;
+
+    const auto* bytes = static_cast<const uint8_t*>(address);
+    const uint32_t length = read32(bytes, 4);
+    if (length < SDT_HEADER_SIZE || length > MAX_SDT_LENGTH ||
+        static_cast<size_t>(length) > available)
+        return false;
+
+    if (!checksum_ok(bytes, length))
+        return false;
+
+    for (size_t i = 0; i < 4; ++i)
+        out.signature[i] = static_cast<char>(bytes[i]);
+    out.signature[4] = 0;
+    out.length = length;
+    out.revision = read8(bytes, 8);
+    return true;
+}
+
+bool inspect_root_table(const void* address, size_t available,
+                        RootTableInfo& out) {
+    out = {};
+    SdtInfo sdt{};
+    if (!inspect_sdt(address, available, sdt))
+        return false;
+
+    uint32_t entry_width = 0;
+    if (signature_is(sdt.signature, "XSDT")) {
+        out.is_xsdt = true;
+        entry_width = 8;
+    } else if (signature_is(sdt.signature, "RSDT")) {
+        out.is_xsdt = false;
+        entry_width = 4;
+    } else {
+        out = {};
+        return false;
+    }
+
+    const uint32_t payload_size =
+        sdt.length - static_cast<uint32_t>(SDT_HEADER_SIZE);
+    if ((payload_size % entry_width) != 0) {
+        out = {};
+        return false;
+    }
+
+    const uint32_t count = payload_size / entry_width;
+    if (count > MAX_ROOT_ENTRIES) {
+        out = {};
+        return false;
+    }
+
+    out.entry_count = count;
+    out.length = sdt.length;
+    return true;
+}
+
+bool read_root_table_entry(const void* address, size_t available,
+                           uint32_t index, uint64_t& physical_address_out) {
+    physical_address_out = 0;
+    RootTableInfo root{};
+    if (!inspect_root_table(address, available, root) ||
+        index >= root.entry_count)
+        return false;
+
+    const auto* bytes = static_cast<const uint8_t*>(address);
+    const size_t entry_offset = SDT_HEADER_SIZE +
+        static_cast<size_t>(index) * (root.is_xsdt ? 8 : 4);
+    const uint64_t value = root.is_xsdt
+        ? read64(bytes, entry_offset)
+        : read32(bytes, entry_offset);
+    if (value == 0)
+        return false;
+
+    physical_address_out = value;
+    return true;
 }
 }
