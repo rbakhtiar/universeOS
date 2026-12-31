@@ -1400,45 +1400,118 @@ extern "C" void kernel_main() {
     }
     Serial::print("UNIVERSEOS: virtual memory self-test passed\n");
 
-    // Base revision 3 returns a physical RSDP address. ACPI reclaimable
-    // memory is not guaranteed to be covered by Limine's HHDM, so map the two pages containing the bounded (<= 4 KiB) RSDP read-only at a
-    // reserved kernel virtual address. Keep this tiny mapping for later ACPI work.
+    // Base revision 3 returns physical ACPI addresses. ACPI reclaimable
+    // memory is not guaranteed to be covered by the HHDM, so map firmware
+    // tables read-only into a reserved kernel virtual range.
+    constexpr uint64_t ACPI_RSDP_VA = 0x0000500000000000ULL;
+    constexpr uint64_t ACPI_ROOT_VA =
+        ACPI_RSDP_VA + 2 * VirtualMemory::PAGE_SIZE;
+
     if (rsdp_request.response && rsdp_request.response->address) {
-        constexpr uint64_t ACPI_RSDP_VA = 0x0000500000000000ULL;
         const uint64_t rsdp_physical = static_cast<uint64_t>(
             reinterpret_cast<uintptr_t>(rsdp_request.response->address));
-        const uint64_t page_base = rsdp_physical & ~(VirtualMemory::PAGE_SIZE - 1);
-        const uint64_t page_offset = rsdp_physical & (VirtualMemory::PAGE_SIZE - 1);
-        bool first_mapped = false;
-        bool second_mapped = false;
+        const uint64_t rsdp_page = rsdp_physical &
+            ~(VirtualMemory::PAGE_SIZE - 1);
+        const uint64_t rsdp_offset = rsdp_physical &
+            (VirtualMemory::PAGE_SIZE - 1);
+        bool rsdp_mapped = rsdp_page <=
+            UINT64_MAX - VirtualMemory::PAGE_SIZE;
 
-        if (page_base <= UINT64_MAX - VirtualMemory::PAGE_SIZE) {
-            first_mapped = VirtualMemory::map_page(
-                ACPI_RSDP_VA, page_base, VirtualMemory::PAGE_PRESENT);
-            if (first_mapped) {
-                second_mapped = VirtualMemory::map_page(
-                    ACPI_RSDP_VA + VirtualMemory::PAGE_SIZE,
-                    page_base + VirtualMemory::PAGE_SIZE,
-                    VirtualMemory::PAGE_PRESENT);
-            }
+        for (uint64_t i = 0; rsdp_mapped && i < 2; ++i) {
+            rsdp_mapped = VirtualMemory::map_page(
+                ACPI_RSDP_VA + i * VirtualMemory::PAGE_SIZE,
+                rsdp_page + i * VirtualMemory::PAGE_SIZE,
+                VirtualMemory::PAGE_PRESENT);
         }
 
-        if (first_mapped && second_mapped) {
+        if (rsdp_mapped) {
             const auto* rsdp_virtual = reinterpret_cast<const void*>(
-                ACPI_RSDP_VA + page_offset);
+                ACPI_RSDP_VA + rsdp_offset);
             ACPI::RsdpInfo firmware_acpi{};
             if (ACPI::inspect_rsdp(rsdp_virtual, firmware_acpi)) {
                 Serial::print("UNIVERSEOS: ACPI RSDP validated revision=");
                 Serial::print_u64(firmware_acpi.revision);
                 Serial::print(firmware_acpi.has_xsdt
                     ? " XSDT available\n" : " RSDT available\n");
+
+                const uint64_t root_physical = firmware_acpi.has_xsdt
+                    ? firmware_acpi.xsdt_address
+                    : firmware_acpi.rsdt_address;
+                const uint64_t root_page = root_physical &
+                    ~(VirtualMemory::PAGE_SIZE - 1);
+                const uint64_t root_offset = root_physical &
+                    (VirtualMemory::PAGE_SIZE - 1);
+                bool root_mapped = root_physical != 0 &&
+                    root_page <= UINT64_MAX - VirtualMemory::PAGE_SIZE;
+
+                // Two pages are enough to read the fixed SDT header even when
+                // the physical table begins near the end of a page.
+                for (uint64_t i = 0; root_mapped && i < 2; ++i) {
+                    root_mapped = VirtualMemory::map_page(
+                        ACPI_ROOT_VA + i * VirtualMemory::PAGE_SIZE,
+                        root_page + i * VirtualMemory::PAGE_SIZE,
+                        VirtualMemory::PAGE_PRESENT);
+                }
+
+                if (root_mapped) {
+                    const auto* root_bytes =
+                        reinterpret_cast<const uint8_t*>(ACPI_ROOT_VA + root_offset);
+                    const uint32_t table_length =
+                        static_cast<uint32_t>(root_bytes[4]) |
+                        (static_cast<uint32_t>(root_bytes[5]) << 8) |
+                        (static_cast<uint32_t>(root_bytes[6]) << 16) |
+                        (static_cast<uint32_t>(root_bytes[7]) << 24);
+
+                    if (table_length < 36 || table_length > 1024 * 1024) {
+                        Serial::print("UNIVERSEOS: ACPI root table length invalid\n");
+                    } else {
+                        const uint64_t required_bytes =
+                            root_offset + table_length;
+                        const uint64_t required_pages =
+                            (required_bytes + VirtualMemory::PAGE_SIZE - 1) /
+                            VirtualMemory::PAGE_SIZE;
+                        bool all_root_pages_mapped = required_pages <= 257;
+
+                        for (uint64_t i = 2;
+                             all_root_pages_mapped && i < required_pages; ++i) {
+                            if (root_page > UINT64_MAX -
+                                i * VirtualMemory::PAGE_SIZE) {
+                                all_root_pages_mapped = false;
+                                break;
+                            }
+                            all_root_pages_mapped = VirtualMemory::map_page(
+                                ACPI_ROOT_VA + i * VirtualMemory::PAGE_SIZE,
+                                root_page + i * VirtualMemory::PAGE_SIZE,
+                                VirtualMemory::PAGE_PRESENT);
+                        }
+
+                        if (all_root_pages_mapped) {
+                            ACPI::RootTableInfo root_info{};
+                            const size_t available = static_cast<size_t>(
+                                required_pages * VirtualMemory::PAGE_SIZE -
+                                root_offset);
+                            if (ACPI::inspect_root_table(
+                                    root_bytes, available, root_info)) {
+                                Serial::print("UNIVERSEOS: ACPI root table validated ");
+                                Serial::print(root_info.is_xsdt ? "XSDT entries=" : "RSDT entries=");
+                                Serial::print_u64(root_info.entry_count);
+                                Serial::print("\n");
+                            } else {
+                                Serial::print("UNIVERSEOS: ACPI root table invalid\n");
+                            }
+                        } else {
+                            Serial::print("UNIVERSEOS: ACPI root table mapping failed\n");
+                        }
+                    }
+                } else {
+                    Serial::print("UNIVERSEOS: ACPI root table header mapping failed\n");
+                }
             } else {
                 Serial::print("UNIVERSEOS: ACPI RSDP present but invalid\n");
             }
         } else {
-            Serial::print("UNIVERSEOS: ACPI RSDP temporary mapping failed\n");
+            Serial::print("UNIVERSEOS: ACPI RSDP mapping failed\n");
         }
-
     } else {
         Serial::print("UNIVERSEOS: ACPI RSDP unavailable from bootloader\n");
     }
