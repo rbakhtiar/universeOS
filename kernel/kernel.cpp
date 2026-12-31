@@ -1120,7 +1120,7 @@ extern "C" void kernel_main() {
     Serial::print("UNIVERSEOS: kernel entry\n");
 
     if (!CPU::initialize()) {
-        Serial::print("UNIVERSEOS: CPUID discovery unavailable\\n");
+        Serial::print("UNIVERSEOS: CPUID discovery unavailable\n");
         for (;;) cpu_pause();
     }
     const CPU::Information& cpu = CPU::information();
@@ -1132,7 +1132,7 @@ extern "C" void kernel_main() {
     Serial::print_u64(cpu.model);
     Serial::print(" stepping=");
     Serial::print_u64(cpu.stepping);
-    Serial::print("\\n");
+    Serial::print("\n");
     Serial::print("UNIVERSEOS: CPU features TSC=");
     Serial::print(cpu.has_tsc ? "yes" : "no");
     Serial::print(" APIC=");
@@ -1141,7 +1141,7 @@ extern "C" void kernel_main() {
     Serial::print(cpu.has_nx ? "yes" : "no");
     Serial::print(" SSE2=");
     Serial::print(cpu.has_sse2 ? "yes" : "no");
-    Serial::print("\\n");
+    Serial::print("\n");
 
     if (!memory_map_request.response ||
         !PhysicalMemory::initialize(memory_map_request.response)) {
