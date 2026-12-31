@@ -1406,6 +1406,8 @@ extern "C" void kernel_main() {
     constexpr uint64_t ACPI_RSDP_VA = 0x0000500000000000ULL;
     constexpr uint64_t ACPI_ROOT_VA =
         ACPI_RSDP_VA + 2 * VirtualMemory::PAGE_SIZE;
+    const uint64_t acpi_readonly_flags = VirtualMemory::PAGE_PRESENT |
+        (VirtualMemory::supports_no_execute() ? VirtualMemory::PAGE_NO_EXECUTE : 0);
 
     if (rsdp_request.response && rsdp_request.response->address) {
         const uint64_t rsdp_physical = static_cast<uint64_t>(
@@ -1421,7 +1423,7 @@ extern "C" void kernel_main() {
             rsdp_mapped = VirtualMemory::map_page(
                 ACPI_RSDP_VA + i * VirtualMemory::PAGE_SIZE,
                 rsdp_page + i * VirtualMemory::PAGE_SIZE,
-                VirtualMemory::PAGE_PRESENT);
+                acpi_readonly_flags);
         }
 
         if (rsdp_mapped) {
@@ -1450,7 +1452,7 @@ extern "C" void kernel_main() {
                     root_mapped = VirtualMemory::map_page(
                         ACPI_ROOT_VA + i * VirtualMemory::PAGE_SIZE,
                         root_page + i * VirtualMemory::PAGE_SIZE,
-                        VirtualMemory::PAGE_PRESENT);
+                        acpi_readonly_flags);
                 }
 
                 if (root_mapped) {
@@ -1482,7 +1484,7 @@ extern "C" void kernel_main() {
                             all_root_pages_mapped = VirtualMemory::map_page(
                                 ACPI_ROOT_VA + i * VirtualMemory::PAGE_SIZE,
                                 root_page + i * VirtualMemory::PAGE_SIZE,
-                                VirtualMemory::PAGE_PRESENT);
+                                acpi_readonly_flags);
                         }
 
                         if (all_root_pages_mapped) {
