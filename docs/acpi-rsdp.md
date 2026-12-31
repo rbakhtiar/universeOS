@@ -35,10 +35,12 @@ entry payloads, short buffers, out-of-range indices and null entries.
 
 ## Not yet implemented
 
-- Enumerating referenced tables and validating every referenced SDT.
-- MADT parsing and processor / I/O APIC topology discovery.
-- LAPIC/IOAPIC MMIO mapping and interrupt routing.
+- Runtime enumeration of referenced tables and boot-time MADT discovery.
+- Host-tested MADT parsing for processor LAPIC, I/O APIC, interrupt source override, LAPIC NMI, LAPIC address override, x2APIC and x2APIC NMI records.
+- LAPIC/IOAPIC MMIO mapping, APIC activation and interrupt routing.
 - General ACPI power management (FADT/DSDT/SSDT), sleep states, or battery data.
 
 A validated root table does not mean APIC support or general ACPI
 power-management support is complete.
+
+The MADT parser validates the APIC SDT checksum and fixed header, checks each variable-length record before reading it, enforces specification-defined lengths for recognized record types, and skips unknown record types safely. It reports topology data but does not enable APIC hardware.
