@@ -467,6 +467,31 @@ namespace PS2 {
     constexpr uint16_t STATUS = 0x64;
     constexpr uint16_t COMMAND = 0x64;
 
+    // Preserve keyboard scancodes encountered while waiting for a mouse ACK.
+    // The controller shares its data port between both PS/2 devices.
+    constexpr size_t KEYBOARD_QUEUE_SIZE = 32;
+    static uint8_t keyboard_queue[KEYBOARD_QUEUE_SIZE]{};
+    static size_t keyboard_head = 0;
+    static size_t keyboard_tail = 0;
+    static size_t keyboard_count = 0;
+
+    static void queue_keyboard_byte(uint8_t value) {
+        if (keyboard_count == KEYBOARD_QUEUE_SIZE)
+            return; // Bounded queue: drop newest rather than corrupt indices.
+        keyboard_queue[keyboard_tail] = value;
+        keyboard_tail = (keyboard_tail + 1) % KEYBOARD_QUEUE_SIZE;
+        ++keyboard_count;
+    }
+
+    static bool pop_keyboard_byte(uint8_t& value) {
+        if (keyboard_count == 0)
+            return false;
+        value = keyboard_queue[keyboard_head];
+        keyboard_head = (keyboard_head + 1) % KEYBOARD_QUEUE_SIZE;
+        --keyboard_count;
+        return true;
+    }
+
     static bool wait_input() {
         for (int i = 0; i < 100000; i++) {
             if (!(inb(STATUS) & 2))
@@ -504,10 +529,12 @@ namespace PS2 {
                 }
 
                 const uint8_t response = inb(DATA);
-                // Ignore a pending keyboard byte; only the auxiliary device
-                // is allowed to acknowledge the mouse command.
-                if (!(status & 0x20))
+                // Keep keyboard input intact while waiting for the auxiliary
+                // device response on the shared controller data port.
+                if (!(status & 0x20)) {
+                    queue_keyboard_byte(response);
                     continue;
+                }
 
                 if (response == 0xFA)
                     return true;
@@ -1216,13 +1243,21 @@ static void poll_input() {
     // Bound each pass so a noisy or malfunctioning device cannot starve the
     // rest of the kernel's main loop.
     for (int budget = 0; budget < 64; ++budget) {
-        const uint8_t status = inb(PS2::STATUS);
-        if (!(status & 1))
-            break;
+        uint8_t status = 0;
+        uint8_t value = 0;
+        bool from_mouse = false;
 
-        const uint8_t value = inb(PS2::DATA);
+        // Keyboard bytes buffered during mouse initialization are processed
+        // before reading more hardware data, preserving their original order.
+        if (!PS2::pop_keyboard_byte(value)) {
+            status = inb(PS2::STATUS);
+            if (!(status & 1))
+                break;
+            value = inb(PS2::DATA);
+            from_mouse = (status & 0x20) != 0;
+        }
 
-        if (status & 0x20) {
+        if (from_mouse) {
             const bool old_left = Mouse::left;
             const bool old_right = Mouse::right;
             const bool old_middle = Mouse::middle;
