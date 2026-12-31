@@ -24,6 +24,7 @@ VMM_SRC  := kernel/arch/x86_64/vmm.cpp
 HEAP_SRC := kernel/mm/heap.cpp
 TIMER_SRC := kernel/arch/x86_64/timer.cpp
 ACPI_SRC := kernel/arch/x86_64/acpi.cpp
+APIC_SRC := kernel/arch/x86_64/apic.cpp
 ASM_SRC  := kernel/arch.asm
 RUST_SRC := kernel/rust_core.rs
 
@@ -34,6 +35,7 @@ VMM_OBJ  := $(BUILD)/vmm.o
 HEAP_OBJ := $(BUILD)/heap.o
 TIMER_OBJ := $(BUILD)/timer.o
 ACPI_OBJ := $(BUILD)/acpi.o
+APIC_OBJ := $(BUILD)/apic.o
 ASM_OBJ  := $(BUILD)/arch.o
 RUST_OBJ := $(BUILD)/rust_core.o
 
@@ -94,7 +96,7 @@ $(LIMINE_HEADER): | $(INCLUDE)
 		-o "$@"; \
 	fi
 
-$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/pmm.hpp kernel/arch/x86_64/cpu.hpp kernel/arch/x86_64/vmm.hpp kernel/mm/heap.hpp kernel/arch/x86_64/timer.hpp kernel/arch/x86_64/acpi.hpp $(LIMINE_HEADER) | $(BUILD)
+$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/pmm.hpp kernel/arch/x86_64/cpu.hpp kernel/arch/x86_64/vmm.hpp kernel/mm/heap.hpp kernel/arch/x86_64/timer.hpp kernel/arch/x86_64/acpi.hpp kernel/arch/x86_64/apic.hpp $(LIMINE_HEADER) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(CPP_SRC) -o $(CPP_OBJ)
 
 $(CPU_OBJ): $(CPU_SRC) kernel/arch/x86_64/cpu.hpp | $(BUILD)
@@ -115,6 +117,11 @@ $(TIMER_OBJ): $(TIMER_SRC) kernel/arch/x86_64/timer.hpp | $(BUILD)
 $(ACPI_OBJ): $(ACPI_SRC) kernel/arch/x86_64/acpi.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(ACPI_SRC) -o $(ACPI_OBJ)
 
+$(APIC_OBJ): $(APIC_SRC) kernel/arch/x86_64/apic.hpp kernel/arch/x86_64/acpi.hpp kernel/arch/x86_64/vmm.hpp kernel/arch/x86_64/cpu.hpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c $(APIC_SRC) -o $(APIC_OBJ)
+
+	$(CXX) $(CXXFLAGS) -c $(APIC_SRC) -o $(APIC_OBJ)
+
 $(ASM_OBJ): $(ASM_SRC) | $(BUILD)
 	$(NASM) -f elf64 $(ASM_SRC) -o $(ASM_OBJ)
 
@@ -125,7 +132,7 @@ $(RUST_OBJ): $(RUST_SRC) | $(BUILD)
 		$(RUST_SRC) \
 		-o $(RUST_OBJ)
 
-$(KERNEL): $(CPP_OBJ) $(CPU_OBJ) $(IDT_OBJ) $(VMM_OBJ) $(HEAP_OBJ) $(TIMER_OBJ) $(ACPI_OBJ) $(ASM_OBJ) $(RUST_OBJ)
+$(KERNEL): $(CPP_OBJ) $(CPU_OBJ) $(IDT_OBJ) $(VMM_OBJ) $(HEAP_OBJ) $(TIMER_OBJ) $(ACPI_OBJ) $(APIC_OBJ) $(ASM_OBJ) $(RUST_OBJ)
 	$(CXX) $(LDFLAGS) \
 		$(CPP_OBJ) \
 		$(CPU_OBJ) \
@@ -134,6 +141,7 @@ $(KERNEL): $(CPP_OBJ) $(CPU_OBJ) $(IDT_OBJ) $(VMM_OBJ) $(HEAP_OBJ) $(TIMER_OBJ) 
 		$(HEAP_OBJ) \
 		$(TIMER_OBJ) \
 		$(ACPI_OBJ) \
+		$(APIC_OBJ) \
 		$(ASM_OBJ) \
 		$(RUST_OBJ) \
 		-lgcc \

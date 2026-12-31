@@ -5,6 +5,7 @@ GLOBAL _start
 GLOBAL arch_halt
 GLOBAL isr_stub_table
 GLOBAL irq_stub_table
+GLOBAL apic_spurious_stub
 EXTERN kernel_main
 EXTERN interrupt_exception_handler
 EXTERN interrupt_irq_handler
@@ -23,6 +24,10 @@ arch_halt:
     cli
     hlt
     ret
+
+; APIC spurious vector: no EOI is required by the architecture.
+apic_spurious_stub:
+    iretq
 
 %macro ISR_NOERR 1
 GLOBAL isr_stub_%1

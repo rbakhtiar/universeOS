@@ -17,6 +17,7 @@ struct __attribute__((packed)) IDTR {
 alignas(16) IDTEntry entries[256]{};
 extern "C" void* isr_stub_table[];
 extern "C" void* irq_stub_table[];
+extern "C" void apic_spurious_stub();
 
 static void set_gate(uint8_t vector, uintptr_t handler, uint16_t code_selector) {
     IDTEntry& gate = entries[vector];
@@ -44,6 +45,9 @@ bool initialize() {
     for (uint32_t irq = 0; irq < 16; ++irq)
         set_gate(static_cast<uint8_t>(32 + irq),
                  reinterpret_cast<uintptr_t>(irq_stub_table[irq]), code_selector);
+
+    // APIC spurious interrupts use vector 0xFF and do not require an EOI.
+    set_gate(0xFF, reinterpret_cast<uintptr_t>(apic_spurious_stub), code_selector);
 
     const IDTR descriptor = {
         static_cast<uint16_t>(sizeof(entries) - 1),

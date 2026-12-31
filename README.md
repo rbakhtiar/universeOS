@@ -9,7 +9,8 @@ UniverseOS is an early-stage x86-64 operating-system prototype developed by Rave
 The current kernel includes:
 
 - Limine-based x86-64 boot entry and a freestanding C++20 kernel.
-- Framebuffer initialization and a basic graphical desktop/window demonstration.
+- Framebuffer initialization and a graphical desktop with a launcher, movable windows, and Files, Terminal, Clock and Notepad apps.
+- A virtual in-memory file browser, command shell (`help`, `ls`, `clear`, `date`, `time`, `uptime`, `about`, `cat`, `echo`), CMOS real-time clock, and editable RAM-backed notes.
 - Basic PS/2 keyboard and mouse polling. Left and right Shift modifiers are tracked independently.
 - A conventional arrow pointer with a dark outline and restrained gold detail.
 - A 16 × 20 arrow pointer with save-under rendering; ordinary mouse movement updates only the pointer rectangle.
@@ -119,7 +120,9 @@ The GitHub Actions workflow builds the kernel and ISO, verifies the ELF and ISO 
 
 UniverseOS is not a production-ready general-purpose operating system. The current verified target is QEMU x86-64. Before a device-specific release, the project needs a selected target board and engineering review of its boot firmware, memory map, SoC/chipset, buses, peripherals, vendor BSP and driver availability.
 
-The next engineering stages include external interrupt-controller support, SMP-safe synchronization and TLB shootdowns, user-mode processes and address-space isolation, a sub-page heap allocator, storage and USB drivers, network interfaces, ACPI and power management, secure update/installation flows, and systematic testing on the selected physical device. Priorities depend on the target hardware and product requirements.
+The current APIC stage discovers MADT topology, maps the local APIC and I/O APIC MMIO windows with cache controls, enables the local APIC spurious vector, and masks every I/O APIC input. The legacy PIC/PIT remains the active IRQ/timer path; APIC interrupt routing and APIC timer delivery are not yet enabled. The Files app uses demo RAM files, and Notepad saves only to RAM, so neither provides persistent disk storage yet.
+
+The next engineering stages include enabling and testing individual I/O APIC routes, an APIC timer, SMP-safe synchronization and TLB shootdowns, user-mode processes and address-space isolation, a sub-page heap allocator, real storage and USB drivers, network interfaces, full ACPI power management, secure update/installation flows, and systematic testing on the selected physical device. Priorities depend on the target hardware and product requirements.
 
 For the device information needed to scope a port, see [HARDWARE_PORTING.md](HARDWARE_PORTING.md).
 

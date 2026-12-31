@@ -88,11 +88,14 @@ jobs:
             "UNIVERSEOS: CPU discovery self-test passed"
             "UNIVERSEOS: ACPI RSDP validated revision="
             "UNIVERSEOS: ACPI root table validated "
+            "UNIVERSEOS: MADT parsed LAPIC processors="
+            "UNIVERSEOS: LAPIC enabled; IOAPIC inputs masked="
             "UNIVERSEOS: exception IDT installed"
             "UNIVERSEOS: physical memory self-test passed"
             "UNIVERSEOS: virtual memory self-test passed"
             "UNIVERSEOS: kernel heap self-test passed"
             "UNIVERSEOS: timer interrupt self-test passed"
+            "UNIVERSEOS: desktop apps ready Files Terminal Clock Notepad"
             "UNIVERSEOS_BOOT_OK"
           )
           for memory_mb in 128 512 2048; do
