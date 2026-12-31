@@ -15,6 +15,13 @@ static Registers cpuid(uint32_t leaf, uint32_t subleaf = 0) {
 static Information info{};
 static bool ready = false;
 
+static uint64_t read_xcr0() {
+    uint32_t low = 0;
+    uint32_t high = 0;
+    asm volatile("xgetbv" : "=a"(low), "=d"(high) : "c"(0));
+    return (static_cast<uint64_t>(high) << 32) | low;
+}
+
 static void copy_vendor(char* out, const Registers& one) {
     const uint32_t words[3] = {one.b, one.d, one.c};
     for (unsigned w = 0; w < 3; ++w)
@@ -25,6 +32,7 @@ static void copy_vendor(char* out, const Registers& one) {
 }
 
 bool initialize() {
+    ready = false;
     info = {};
     const Registers root = cpuid(0);
     info.max_basic_leaf = root.a;
@@ -56,7 +64,28 @@ bool initialize() {
         info.has_sse41 = (one.c & (1u << 19)) != 0;
         info.has_sse42 = (one.c & (1u << 20)) != 0;
         info.has_x2apic = (one.c & (1u << 21)) != 0;
-        info.has_avx = (one.c & (1u << 28)) != 0;
+        info.has_pcid = (one.c & (1u << 17)) != 0;
+        info.has_tsc_deadline = (one.c & (1u << 24)) != 0;
+        info.has_rdrand = (one.c & (1u << 30)) != 0;
+        info.has_xsave = (one.c & (1u << 26)) != 0;
+        info.has_osxsave = (one.c & (1u << 27)) != 0;
+        info.has_avx_hardware = (one.c & (1u << 28)) != 0;
+
+        // AVX requires CPU support, XSAVE, OSXSAVE and XCR0 XMM/YMM state.
+        if (info.has_xsave && info.has_osxsave && info.has_avx_hardware) {
+            const uint64_t xcr0 = read_xcr0();
+            info.has_avx = (xcr0 & 0x6) == 0x6;
+        }
+    }
+
+    if (info.max_basic_leaf >= 7) {
+        const Registers seven = cpuid(7, 0);
+        info.has_fsgsbase = (seven.b & (1u << 0)) != 0;
+        info.has_erms = (seven.b & (1u << 9)) != 0;
+        info.has_invpcid = (seven.b & (1u << 10)) != 0;
+        info.has_smep = (seven.b & (1u << 7)) != 0;
+        info.has_smap = (seven.b & (1u << 20)) != 0;
+        info.has_rdseed = (seven.b & (1u << 18)) != 0;
     }
 
     if (info.max_extended_leaf >= 0x80000001) {
@@ -92,4 +121,19 @@ bool initialize() {
 }
 
 const Information& information() { return info; }
+
+bool self_test() {
+    if (!ready || info.vendor[12] != '\0' || info.brand[48] != '\0')
+        return false;
+    if (info.has_osxsave && !info.has_xsave)
+        return false;
+    if (info.has_avx && (!info.has_avx_hardware ||
+                         !info.has_xsave || !info.has_osxsave))
+        return false;
+    if (info.has_nx && info.max_extended_leaf < 0x80000001)
+        return false;
+    if (info.has_1g_pages && info.max_extended_leaf < 0x80000001)
+        return false;
+    return true;
+}
 }
