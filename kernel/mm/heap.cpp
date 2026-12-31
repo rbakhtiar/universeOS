@@ -9,6 +9,7 @@ constexpr size_t PAGE_SIZE = 4096;
 constexpr size_t BITMAP_BYTES = HEAP_PAGES / 8;
 uint8_t allocation_bitmap[BITMAP_BYTES];
 uint16_t allocation_lengths[HEAP_PAGES];
+size_t allocation_sizes[HEAP_PAGES];
 bool initialized = false;
 size_t allocated_pages = 0;
 
@@ -36,8 +37,10 @@ bool initialize() {
 
     for (size_t i = 0; i < BITMAP_BYTES; ++i)
         allocation_bitmap[i] = 0;
-    for (size_t i = 0; i < HEAP_PAGES; ++i)
+    for (size_t i = 0; i < HEAP_PAGES; ++i) {
         allocation_lengths[i] = 0;
+        allocation_sizes[i] = 0;
+    }
 
     // Never claim a virtual address that the bootloader or kernel already uses.
     for (size_t i = 0; i < HEAP_PAGES; ++i) {
@@ -110,6 +113,7 @@ void* allocate(size_t bytes) {
     for (size_t i = 0; i < pages; ++i)
         bit_set(run_start + i);
     allocation_lengths[run_start] = static_cast<uint16_t>(pages);
+    allocation_sizes[run_start] = bytes;
     allocated_pages += pages;
     return reinterpret_cast<void*>(HEAP_BASE + run_start * PAGE_SIZE);
 }
@@ -127,30 +131,37 @@ bool deallocate(void* address, size_t bytes) {
     const size_t start = static_cast<size_t>((value - HEAP_BASE) / PAGE_SIZE);
     const size_t pages = (bytes + PAGE_SIZE - 1) / PAGE_SIZE;
     if (pages == 0 || pages > HEAP_PAGES - start ||
-        allocation_lengths[start] != pages)
+        allocation_lengths[start] != pages ||
+        allocation_sizes[start] != bytes)
         return false;
 
     for (size_t i = 0; i < pages; ++i)
         if (!bit_get(start + i))
             return false;
 
-    // Preflight translations so a bad range cannot be partially released.
+    // Preflight the entire allocation before changing page tables or PMM state.
     for (size_t i = 0; i < pages; ++i) {
         uint64_t physical = 0;
-        if (!VirtualMemory::translate(value + i * PAGE_SIZE, physical))
+        if (!VirtualMemory::translate(value + i * PAGE_SIZE, physical) ||
+            !PhysicalMemory::can_free_page(physical))
             return false;
     }
 
-    allocation_lengths[start] = 0;
+    // With all frames prevalidated and callers serialized, each unmap/free
+    // pair is expected to succeed. Metadata is committed only after all pages.
     for (size_t i = 0; i < pages; ++i) {
         uint64_t physical = 0;
         if (!VirtualMemory::unmap_page(value + i * PAGE_SIZE, &physical))
             return false;
         if (!PhysicalMemory::free_page(physical))
             return false;
-        bit_clear(start + i);
-        --allocated_pages;
     }
+
+    allocation_lengths[start] = 0;
+    allocation_sizes[start] = 0;
+    for (size_t i = 0; i < pages; ++i)
+        bit_clear(start + i);
+    allocated_pages -= pages;
     return true;
 }
 
@@ -167,9 +178,12 @@ bool self_test() {
         return false;
     }
     bool ok = a != b && a[0] == 0 && b[0] == 0;
+    ok = !deallocate(a, 2) && ok; // Same page count, wrong original byte size.
     a[0] = 0x5A;
     ok = ok && a[0] == 0x5A;
-    ok = deallocate(a, 1) && ok;
+    const bool freed_a = deallocate(a, 1);
+    ok = freed_a && ok;
+    ok = !deallocate(a, 1) && ok; // A second free must be rejected.
     ok = deallocate(b, PAGE_SIZE + 1) && ok;
     ok = free_bytes() == before && ok;
     return ok;
