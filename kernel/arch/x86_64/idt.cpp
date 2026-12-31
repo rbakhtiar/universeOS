@@ -46,7 +46,10 @@ bool initialize() {
         set_gate(static_cast<uint8_t>(32 + irq),
                  reinterpret_cast<uintptr_t>(irq_stub_table[irq]), code_selector);
 
-    // APIC spurious interrupts use vector 0xFF and do not require an EOI.\n    set_gate(0xFF, reinterpret_cast<uintptr_t>(apic_spurious_stub), code_selector);\n\n    const IDTR descriptor = {
+    // APIC spurious interrupts use vector 0xFF and do not require an EOI.
+    set_gate(0xFF, reinterpret_cast<uintptr_t>(apic_spurious_stub), code_selector);
+
+    const IDTR descriptor = {
         static_cast<uint16_t>(sizeof(entries) - 1),
         reinterpret_cast<uint64_t>(entries)
     };
