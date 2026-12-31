@@ -62,6 +62,7 @@ static volatile struct limine_module_request wallpaper_module_request = {
     .revision = 0
 };
 
+USED SECTION(".limine_requests")
 static volatile struct limine_rsdp_request rsdp_request = {
     .id = {
         0xc7b1dd30df4c8b88,
