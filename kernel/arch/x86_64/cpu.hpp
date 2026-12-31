@@ -23,14 +23,27 @@ struct Information {
     bool has_ssse3;
     bool has_sse41;
     bool has_sse42;
-    bool has_avx;
+    bool has_xsave;
+    bool has_osxsave;
+    bool has_avx_hardware;
+    bool has_avx; // Requires OSXSAVE and XCR0 XMM/YMM state.
+    bool has_pcid;
+    bool has_tsc_deadline;
+    bool has_rdrand;
+    bool has_fsgsbase;
+    bool has_erms;
+    bool has_invpcid;
+    bool has_smep;
+    bool has_smap;
+    bool has_rdseed;
     bool has_nx;
     bool has_1g_pages;
     bool has_rdtscp;
     bool has_invariant_tsc;
 };
 
-// Reads CPUID leaves supported by the processor. No MSRs are modified.
+// Reads CPUID leaves supported by the processor. Does not enable CPU features.
 bool initialize();
 const Information& information();
+bool self_test();
 }
