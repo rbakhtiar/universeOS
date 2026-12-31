@@ -96,7 +96,7 @@ $(LIMINE_HEADER): | $(INCLUDE)
 		-o "$@"; \
 	fi
 
-$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/pmm.hpp kernel/arch/x86_64/cpu.hpp kernel/arch/x86_64/vmm.hpp kernel/mm/heap.hpp kernel/arch/x86_64/timer.hpp kernel/arch/x86_64/acpi.hpp $(LIMINE_HEADER) | $(BUILD)
+$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/pmm.hpp kernel/arch/x86_64/cpu.hpp kernel/arch/x86_64/vmm.hpp kernel/mm/heap.hpp kernel/arch/x86_64/timer.hpp kernel/arch/x86_64/acpi.hpp kernel/arch/x86_64/apic.hpp $(LIMINE_HEADER) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(CPP_SRC) -o $(CPP_OBJ)
 
 $(CPU_OBJ): $(CPU_SRC) kernel/arch/x86_64/cpu.hpp | $(BUILD)
@@ -116,6 +116,9 @@ $(TIMER_OBJ): $(TIMER_SRC) kernel/arch/x86_64/timer.hpp | $(BUILD)
 
 $(ACPI_OBJ): $(ACPI_SRC) kernel/arch/x86_64/acpi.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(ACPI_SRC) -o $(ACPI_OBJ)
+
+$(APIC_OBJ): $(APIC_SRC) kernel/arch/x86_64/apic.hpp kernel/arch/x86_64/acpi.hpp kernel/arch/x86_64/vmm.hpp kernel/arch/x86_64/cpu.hpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c $(APIC_SRC) -o $(APIC_OBJ)
 
 $(APIC_OBJ): $(APIC_SRC) kernel/arch/x86_64/apic.hpp kernel/arch/x86_64/acpi.hpp kernel/arch/x86_64/vmm.hpp kernel/arch/x86_64/cpu.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(APIC_SRC) -o $(APIC_OBJ)
