@@ -448,7 +448,7 @@ namespace Graphics {
 
         for (int col = 0; col < 5; col++) {
             for (int row = 0; row < 7; row++) {
-                if (data[col] & (1 << row))
+                if (data[col] & (1 << (scale >= 3 ? 6 - row : row)))
                     rect(x + col * scale, y + row * scale,
                          scale, scale, color);
             }
@@ -835,7 +835,7 @@ namespace Cursor {
 // ---------------- DESKTOP ----------------
 
 namespace Desktop {
-    enum class App : uint8_t { Home, Files, Terminal, Clock, Notepad };
+    enum class App : uint8_t { Home, Files, Terminal, Clock, Notepad, Settings };
     static App active_app = App::Home;
     static int wx = 0, wy = 0;
     static constexpr int WW = 520, WH = 350;
@@ -853,8 +853,10 @@ namespace Desktop {
     static int selected_file = 0;
     static bool file_view_open = false;
     static uint64_t last_clock_second = UINT64_MAX;
-    static constexpr const char* FILE_NAMES[4] = {
-        "README.TXT", "WELCOME.TXT", "SYSTEM.LOG", "NOTES.TXT"
+    static uint8_t wallpaper = 0;
+    static constexpr const char* FILE_NAMES[7] = {
+        "README.TXT", "WELCOME.TXT", "SYSTEM.LOG", "NOTES.TXT",
+        "AURORA.WALL", "MIDNIGHT.WALL", "EMBER.WALL"
     };
 
     static void set_status(const char* message) {
@@ -985,41 +987,36 @@ namespace Desktop {
             case App::Terminal:return "TERMINAL";
             case App::Clock:return "CLOCK";
             case App::Notepad:return "NOTEPAD";
+            case App::Settings:return "DESKTOP SETTINGS";
             default:return "UNIVERSEOS HOME";
         }
     }
     static void draw_background() {
         const int sw=(int)Graphics::width, sh=(int)Graphics::height;
-        Graphics::gradient_v(0,0,sw,sh,0x142136,0x080D17);
+        if (wallpaper == 1) Graphics::gradient_v(0,0,sw,sh,0x18243D,0x070B15);
+        else if (wallpaper == 2) Graphics::gradient_v(0,0,sw,sh,0x49263B,0x11101E);
+        else Graphics::gradient_v(0,0,sw,sh,0x123A43,0x080D17);
+        if(wallpaper==0) Graphics::gradient_v(sw/5,sh/5,sw*3/5,sh/3,0x174C50,0x10283A);
+        else if(wallpaper==1) Graphics::gradient_v(sw/8,sh/4,sw*3/4,sh/4,0x25385A,0x101B32);
+        else Graphics::gradient_v(sw/8,sh/4,sw*3/4,sh/4,0x713B43,0x2C2037);
         Graphics::gradient_v(0,0,sw,36,0x22344A,0x111B2A);
         Graphics::rect(0,35,sw,1,Color::GOLD);
         draw_raven_mark(10,7);
         Graphics::text(40,14,"UNIVERSEOS",Color::WHITE);
         Graphics::text(sw-115,14,"SYSTEM",Color::MUTED);
         Graphics::gradient_v(0,sh-62,sw,62,0x101A29,0x080E18);
-        const int dock_w=300, dock_x=(sw-dock_w)/2, dock_y=sh-52;
-        Graphics::gradient_v(dock_x,dock_y,dock_w,40,0x27384D,0x121D2C);
-        Graphics::outline(dock_x,dock_y,dock_w,40,0x46556B);
+        const int dock_w=380, dock_x=(sw-dock_w)/2, dock_y=sh-52;
+        Graphics::gradient_v(dock_x,dock_y,dock_w,40,0x2A3B51,0x111C2B);
+        Graphics::outline(dock_x,dock_y,dock_w,40,0x52627A);
         Graphics::rect(dock_x+1,dock_y+1,dock_w-2,1,Color::GOLD);
-        // Four launcher icons: file cabinet, terminal prompt, clock, notepad.
-        Graphics::outline(dock_x+17,dock_y+9,24,22,Color::GOLD);
-        Graphics::rect(dock_x+20,dock_y+13,18,2,Color::GOLD);
-        Graphics::rect(dock_x+20,dock_y+18,18,2,Color::GOLD);
-        Graphics::rect(dock_x+20,dock_y+23,18,2,Color::GOLD);
-        Graphics::outline(dock_x+77,dock_y+9,24,22,Color::MUTED);
-        Graphics::text(dock_x+82,dock_y+17,">_",Color::WHITE);
-        Graphics::outline(dock_x+137,dock_y+9,24,22,Color::MUTED);
-        Graphics::outline(dock_x+143,dock_y+15,12,12,Color::MUTED);
-        Graphics::rect(dock_x+149,dock_y+17,2,5,Color::GOLD);
-        Graphics::rect(dock_x+149,dock_y+21,4,2,Color::GOLD);
-        Graphics::outline(dock_x+197,dock_y+9,24,22,Color::MUTED);
-        Graphics::rect(dock_x+202,dock_y+14,14,2,Color::MUTED);
-        Graphics::rect(dock_x+202,dock_y+19,14,2,Color::MUTED);
-        Graphics::rect(dock_x+202,dock_y+24,10,2,Color::MUTED);
-        Graphics::text(dock_x+17,dock_y+32,"F",Color::GOLD);
-        Graphics::text(dock_x+77,dock_y+32,"T",Color::MUTED);
-        Graphics::text(dock_x+137,dock_y+32,"C",Color::MUTED);
-        Graphics::text(dock_x+197,dock_y+32,"N",Color::MUTED);
+        const int ix[5]={dock_x+16,dock_x+88,dock_x+160,dock_x+232,dock_x+304};
+        for(int i=0;i<5;++i){Graphics::gradient_v(ix[i],dock_y+4,40,30,0x354A63,0x1A2A3E);Graphics::outline(ix[i],dock_y+4,40,30,0x60728A);}
+        Graphics::rect(ix[0]+8,dock_y+13,24,13,0xD6B36A);Graphics::rect(ix[0]+8,dock_y+10,11,5,0xE6C77E);Graphics::outline(ix[0]+8,dock_y+13,24,13,0xF3D99A);
+        Graphics::text(ix[1]+8,dock_y+12,">_",Color::WHITE,2);
+        Graphics::outline(ix[2]+10,dock_y+8,20,20,0xD8E0EA);Graphics::rect(ix[2]+19,dock_y+11,2,8,Color::GOLD);Graphics::rect(ix[2]+19,dock_y+18,7,2,Color::GOLD);
+        Graphics::rect(ix[3]+11,dock_y+8,19,22,0xE8EAF0);Graphics::rect(ix[3]+11,dock_y+8,4,22,Color::GOLD);for(int k=0;k<3;++k)Graphics::rect(ix[3]+18,dock_y+14+k*5,9,1,0x627187);
+        Graphics::outline(ix[4]+11,dock_y+9,18,18,Color::GOLD);Graphics::rect(ix[4]+17,dock_y+6,6,24,Color::GOLD);Graphics::rect(ix[4]+8,dock_y+15,24,6,Color::GOLD);Graphics::rect(ix[4]+16,dock_y+14,8,8,0x24364B);
+        Graphics::text(ix[0]+15,dock_y+31,"F",Color::GOLD);Graphics::text(ix[1]+15,dock_y+31,"T",Color::WHITE);Graphics::text(ix[2]+15,dock_y+31,"C",Color::WHITE);Graphics::text(ix[3]+15,dock_y+31,"N",Color::WHITE);Graphics::text(ix[4]+15,dock_y+31,"S",Color::GOLD);
     }
     static void draw_home() {
         Graphics::text(wx+22,wy+58,"WELCOME TO UNIVERSEOS",Color::GOLD,2);
@@ -1036,25 +1033,28 @@ namespace Desktop {
         if(index==0) return "UNIVERSEOS\nX86-64 KERNEL PROTOTYPE\nBOOTED THROUGH LIMINE.\n";
         if(index==1) return "WELCOME TO UNIVERSEOS.\nUSE THE DOCK TO OPEN APPS.\n";
         if(index==2) return "BOOT: OK\nMEMORY: INITIALIZED\nACPI: PARSED\n";
+        if(index==4) return "SYSTEM WALLPAPER: AURORA\nA COOL TEAL DESKTOP THEME.";
+        if(index==5) return "SYSTEM WALLPAPER: MIDNIGHT\nA DEEP BLUE DESKTOP THEME.";
+        if(index==6) return "SYSTEM WALLPAPER: EMBER\nA WARM DUSK DESKTOP THEME.";
         return saved_note_length ? saved_note : "NO SAVED NOTE YET.\nOPEN NOTEPAD TO WRITE ONE.";
     }
     static void draw_files() {
-        Graphics::text(wx+20,wy+55,"VIRTUAL FILE SYSTEM",Color::GOLD);
-        Graphics::text(wx+20,wy+77,"SELECT A FILE TO OPEN",Color::MUTED);
+        Graphics::text(wx+20,wy+55,"SYSTEM FILES",Color::GOLD);
+        Graphics::text(wx+20,wy+77,"SELECT A FILE - WALL FILES APPLY THEMES",Color::MUTED);
         if(file_view_open) {
             Graphics::rect(wx+18,wy+92,WW-36,1,0x40516A);
             Graphics::text(wx+22,wy+104,"BACKSPACE: BACK TO FILE LIST",Color::GOLD);
             draw_multiline(file_content(selected_file),wx+22,wy+132,78,14,Color::WHITE);
         } else {
-            for(int i=0;i<4;++i) {
-                const int y=wy+105+i*43;
-                Graphics::rect(wx+20,y-7,WW-40,34,i==selected_file?0x26384D:0x152236);
-                Graphics::outline(wx+20,y-7,WW-40,34,i==selected_file?Color::GOLD:0x34465D);
-                Graphics::text(wx+34,y+5,FILE_NAMES[i],Color::WHITE);
-                Graphics::text(wx+WW-95,y+5,"OPEN",Color::GOLD);
+            for(int i=0;i<7;++i) {
+                const int y=wy+101+i*31;
+                Graphics::rect(wx+20,y-5,WW-40,27,i==selected_file?0x26384D:0x152236);
+                Graphics::outline(wx+20,y-5,WW-40,27,i==selected_file?Color::GOLD:0x34465D);
+                Graphics::text(wx+34,y+4,FILE_NAMES[i],Color::WHITE);
+                Graphics::text(wx+WW-95,y+4,i>=4?"APPLY":"OPEN",Color::GOLD);
             }
         }
-        Graphics::text(wx+20,wy+322,"FILES ARE CURRENTLY IN-MEMORY DEMO CONTENT",Color::MUTED);
+        Graphics::text(wx+20,wy+322,"DEMO FILE CATALOG - NO DISK DRIVER YET",Color::MUTED);
     }
     static void terminal_command() {
         terminal_output[0]=0;
@@ -1095,11 +1095,20 @@ namespace Desktop {
         read_clock(time,sizeof(time),date,sizeof(date));
         number_text(Timer::ticks()/100,uptime,sizeof(uptime));
         Graphics::text(wx+20,wy+60,"SYSTEM CLOCK",Color::GOLD);
-        Graphics::text(wx+45,wy+130,time,Color::WHITE,4);
-        Graphics::text(wx+150,wy+205,date,Color::MUTED,2);
-        Graphics::text(wx+20,wy+275,"KERNEL UPTIME (SECONDS):",Color::MUTED);
-        Graphics::text(wx+220,wy+275,uptime,Color::GOLD);
+        Graphics::rect(wx+20,wy+91,WW-40,1,0x40516A);
+        Graphics::text(wx+45,wy+119,time,Color::WHITE,4);
+        Graphics::text(wx+45,wy+190,date,Color::MUTED,2);
+        Graphics::text(wx+20,wy+253,"KERNEL UPTIME (SECONDS):",Color::MUTED);
+        Graphics::text(wx+220,wy+278,uptime,Color::GOLD);
         Graphics::text(wx+20,wy+322,"TIME READ FROM CMOS REAL-TIME CLOCK",Color::MUTED);
+    }
+    static void draw_settings() {
+        Graphics::text(wx+20,wy+55,"PERSONALIZE YOUR DESKTOP",Color::GOLD);
+        Graphics::text(wx+20,wy+82,"SYSTEM WALLPAPERS",Color::MUTED);
+        const char* names[3]={"AURORA - TEAL","MIDNIGHT - BLUE","EMBER - DUSK"};
+        for(int i=0;i<3;++i){const int y=wy+103+i*48;Graphics::rect(wx+20,y,WW-40,38,i==wallpaper?0x30445A:0x17263A);Graphics::outline(wx+20,y,WW-40,38,i==wallpaper?Color::GOLD:0x40516A);Graphics::rect(wx+29,y+8,28,22,i==0?0x17616A:(i==1?0x273B68:0x9A4C48));Graphics::text(wx+70,y+14,names[i],Color::WHITE);if(i==wallpaper)Graphics::text(wx+WW-82,y+14,"ACTIVE",Color::GOLD);}
+        Graphics::rect(wx+20,wy+258,WW-40,42,0x24364B);Graphics::outline(wx+20,wy+258,WW-40,42,Color::GOLD);Graphics::text(wx+34,wy+274,"CHOOSE FROM FILES  >",Color::WHITE);
+        Graphics::text(wx+20,wy+322,"BUILT-IN WALLPAPER FILES FOR NOW",Color::MUTED);
     }
     static void save_note() {
         copy_text(saved_note,sizeof(saved_note),note_buffer);
@@ -1130,6 +1139,7 @@ namespace Desktop {
             case App::Terminal:draw_terminal();break;
             case App::Clock:draw_clock();break;
             case App::Notepad:draw_notepad();break;
+            case App::Settings:draw_settings();break;
             default:draw_home();break;
         }
         Graphics::text(wx+20,wy+WH-18,status,Color::GOLD);
@@ -1151,36 +1161,46 @@ namespace Desktop {
         window_under_valid=true;
     }
     static void draw_window_layer(){if(window_open){capture_window_under();draw_window();}}
-    static void redraw_window_layer(){if(window_open){restore_window_under();draw_window_layer();}}
+    static void redraw_window_layer(){if(window_open)draw_window();}
+    static void move_window_layer(){if(window_open){restore_window_under();draw_window_layer();}}
     static void render(){draw_background();if(window_open)draw_window_layer();}
     static void launch(App app) {
-        if(window_open)restore_window_under();
+        const bool was_open=window_open;
         active_app=app;window_open=true;dragging=false;input_focused=true;
         if(app==App::Files)file_view_open=false;
         set_status("APP OPENED");
-        redraw_window_layer();
+        if(was_open)redraw_window_layer();else draw_window_layer();
     }
     static void close_window(){restore_window_under();window_open=false;dragging=false;set_status("WINDOW CLOSED");}
     static void mouse_event() {
         const int mx=Mouse::x,my=Mouse::y;
         const bool pressed=Mouse::left&&!left_was_down;
         left_was_down=Mouse::left;
-        const int dock_x=((int)Graphics::width-300)/2,dock_y=(int)Graphics::height-52;
-        if(pressed&&inside(mx,my,dock_x+12,dock_y+5,48,36)){launch(App::Files);return;}
-        if(pressed&&inside(mx,my,dock_x+72,dock_y+5,48,36)){launch(App::Terminal);return;}
-        if(pressed&&inside(mx,my,dock_x+132,dock_y+5,48,36)){launch(App::Clock);return;}
-        if(pressed&&inside(mx,my,dock_x+192,dock_y+5,48,36)){launch(App::Notepad);return;}
+        const int dock_x=((int)Graphics::width-380)/2,dock_y=(int)Graphics::height-52;
+        if(pressed&&inside(mx,my,dock_x+12,dock_y+4,48,34)){launch(App::Files);return;}
+        if(pressed&&inside(mx,my,dock_x+84,dock_y+4,48,34)){launch(App::Terminal);return;}
+        if(pressed&&inside(mx,my,dock_x+156,dock_y+4,48,34)){launch(App::Clock);return;}
+        if(pressed&&inside(mx,my,dock_x+228,dock_y+4,48,34)){launch(App::Notepad);return;}
+        if(pressed&&inside(mx,my,dock_x+300,dock_y+4,48,34)){launch(App::Settings);return;}
         if(!window_open){if(!Mouse::left)dragging=false;return;}
         if(pressed) {
             if(inside(mx,my,wx+WW-29,wy+4,24,24)){close_window();return;}
             if(inside(mx,my,wx,wy,WW,32)){dragging=true;drag_x=mx-wx;drag_y=my-wy;return;}
             if(active_app==App::Files) {
                 if(file_view_open&&inside(mx,my,wx+15,wy+94,WW-30,34)){file_view_open=false;redraw_window_layer();return;}
-                if(!file_view_open)for(int i=0;i<4;++i)if(inside(mx,my,wx+20,wy+98+i*43,WW-40,38)){
-                    selected_file=i;file_view_open=true;redraw_window_layer();return;
+                if(!file_view_open)for(int i=0;i<7;++i)if(inside(mx,my,wx+20,wy+96+i*31,WW-40,27)){
+                    selected_file=i;
+                    if(i>=4){wallpaper=static_cast<uint8_t>(i-4);set_status("WALLPAPER APPLIED");render();}
+                    else {file_view_open=true;redraw_window_layer();}
+                    return;
                 }
             } else if(active_app==App::Notepad&&inside(mx,my,wx+WW-108,wy+42,86,30)) {
                 save_note();redraw_window_layer();return;
+            } else if(active_app==App::Settings) {
+                if(inside(mx,my,wx+20,wy+103,WW-40,38)){wallpaper=0;set_status("AURORA WALLPAPER");render();return;}
+                if(inside(mx,my,wx+20,wy+151,WW-40,38)){wallpaper=1;set_status("MIDNIGHT WALLPAPER");render();return;}
+                if(inside(mx,my,wx+20,wy+199,WW-40,38)){wallpaper=2;set_status("EMBER WALLPAPER");render();return;}
+                if(inside(mx,my,wx+20,wy+258,WW-40,42)){launch(App::Files);set_status("SELECT A .WALL FILE");redraw_window_layer();return;}
             } else if(active_app==App::Terminal) input_focused=inside(mx,my,wx+15,wy+125,WW-30,50);
             else input_focused=inside(mx,my,wx,wy,WW,WH);
         }
@@ -1194,7 +1214,7 @@ namespace Desktop {
             if (wy < 36) wy = 36;
             if (wx > maxx) wx = maxx;
             if (wy > maxy) wy = maxy;
-            if(wx!=oldx||wy!=oldy)redraw_window_layer();
+            if(wx!=oldx||wy!=oldy)move_window_layer();
         }
     }
     static void keyboard_event(char c) {
