@@ -117,6 +117,9 @@ $(TIMER_OBJ): $(TIMER_SRC) kernel/arch/x86_64/timer.hpp | $(BUILD)
 $(ACPI_OBJ): $(ACPI_SRC) kernel/arch/x86_64/acpi.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(ACPI_SRC) -o $(ACPI_OBJ)
 
+$(APIC_OBJ): $(APIC_SRC) kernel/arch/x86_64/apic.hpp kernel/arch/x86_64/acpi.hpp kernel/arch/x86_64/vmm.hpp kernel/arch/x86_64/cpu.hpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c $(APIC_SRC) -o $(APIC_OBJ)
+
 $(ASM_OBJ): $(ASM_SRC) | $(BUILD)
 	$(NASM) -f elf64 $(ASM_SRC) -o $(ASM_OBJ)
 
@@ -136,6 +139,7 @@ $(KERNEL): $(CPP_OBJ) $(CPU_OBJ) $(IDT_OBJ) $(VMM_OBJ) $(HEAP_OBJ) $(TIMER_OBJ) 
 		$(HEAP_OBJ) \
 		$(TIMER_OBJ) \
 		$(ACPI_OBJ) \
+		$(APIC_OBJ) \
 		$(ASM_OBJ) \
 		$(RUST_OBJ) \
 		-lgcc \
