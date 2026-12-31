@@ -65,7 +65,7 @@ isr_common:
 %macro IRQ_STUB 1
 GLOBAL irq_stub_%1
 irq_stub_%1:
-    push qword %1
+    push qword (32 + %1)
     jmp irq_common
 %endmacro
 
