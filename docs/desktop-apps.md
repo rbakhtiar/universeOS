@@ -46,3 +46,19 @@ that is visible as `NOTES.TXT` in Files. It does not survive reboot.
 These are kernel-resident prototype applications. User-mode processes,
 preemptive multitasking, a persistent VFS, storage drivers and USB input are
 not yet implemented.
+
+
+## Desktop polish update
+
+- Five distinct dock icons launch Files, Terminal, Clock, Notepad and Settings.
+- Keyboard edits redraw the existing window in place rather than restoring and
+  recapturing the desktop save-under buffer on every character. Window dragging
+  still restores and captures the background to prevent trails.
+- Settings offers Aurora, Midnight and Ember system wallpapers. "Choose from
+  Files" opens the Files app, where the three built-in `.WALL` entries apply
+  the selected theme.
+- The wallpaper picker currently lists built-in theme definitions only.
+  Arbitrary user image files cannot yet be loaded because UniverseOS has no
+  disk-backed filesystem or bitmap decoder.
+- Clock layout spacing was improved and large clock digits use an explicit
+  top-to-bottom glyph bit order.
