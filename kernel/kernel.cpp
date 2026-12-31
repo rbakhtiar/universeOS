@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <limine.h>
 #include "pmm.hpp"
-#include "cpu.hpp"
+#include "arch/x86_64/cpu.hpp"
 
 // ============================================================
 // UNIVERSEOS KERNEL
