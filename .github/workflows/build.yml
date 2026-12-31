@@ -62,6 +62,10 @@ jobs:
         run: |
           ruby tools/release/test_release.rb
 
+      - name: Run repository system doctor
+        run: |
+          bash tools/doctor.sh
+
       - name: Boot smoke test in QEMU across memory sizes
         run: |
           set -e
