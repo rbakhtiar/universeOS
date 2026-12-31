@@ -17,10 +17,10 @@ struct __attribute__((packed)) IDTR {
 alignas(16) IDTEntry entries[256]{};
 extern "C" void* isr_stub_table[];
 
-static void set_gate(uint8_t vector, uintptr_t handler) {
+static void set_gate(uint8_t vector, uintptr_t handler, uint16_t code_selector) {
     IDTEntry& gate = entries[vector];
     gate.offset_low = static_cast<uint16_t>(handler);
-    gate.selector = 0x08;
+    gate.selector = code_selector;
     gate.ist = 0;
     gate.attributes = 0x8E;
     gate.offset_middle = static_cast<uint16_t>(handler >> 16);
@@ -30,9 +30,13 @@ static void set_gate(uint8_t vector, uintptr_t handler) {
 }
 namespace IDT {
 bool initialize() {
+    uint16_t code_selector = 0;
+    asm volatile("mov %%cs, %0" : "=r"(code_selector));
+    if (code_selector == 0)
+        return false;
     for (uint32_t vector = 0; vector < 32; ++vector)
         set_gate(static_cast<uint8_t>(vector),
-                 reinterpret_cast<uintptr_t>(isr_stub_table[vector]));
+                 reinterpret_cast<uintptr_t>(isr_stub_table[vector]), code_selector);
     const IDTR descriptor = {
         static_cast<uint16_t>(sizeof(entries) - 1),
         reinterpret_cast<uint64_t>(entries)
