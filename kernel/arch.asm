@@ -4,8 +4,10 @@ SECTION .text
 GLOBAL _start
 GLOBAL arch_halt
 GLOBAL isr_stub_table
+GLOBAL irq_stub_table
 EXTERN kernel_main
 EXTERN interrupt_exception_handler
+EXTERN interrupt_irq_handler
 
 _start:
     cli
@@ -58,38 +60,77 @@ isr_common:
     hlt
     jmp .halt
 
+; IRQ stubs are entered through interrupt gates, so IF is already clear.
+; Preserve every general-purpose register used by interrupted kernel code.
+%macro IRQ_STUB 1
+GLOBAL irq_stub_%1
+irq_stub_%1:
+    push qword (32 + %1)
+    jmp irq_common
+%endmacro
+
+%assign i 0
+%rep 16
+    IRQ_STUB i
+    %assign i i+1
+%endrep
+
+irq_common:
+    cld
+    push rax
+    push rbx
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push rbp
+    push r8
+    push r9
+    push r10
+    push r11
+    push r12
+    push r13
+    push r14
+    push r15
+
+    ; rbx is callee-saved, so it can retain the exact restore stack pointer.
+    mov rbx, rsp
+    mov rdi, [rsp + 120]
+    and rsp, -16
+    call interrupt_irq_handler
+    mov rsp, rbx
+
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rbp
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rbx
+    pop rax
+    add rsp, 8
+    iretq
+
 SECTION .rodata
 align 8
 isr_stub_table:
-    dq isr_stub_0
-    dq isr_stub_1
-    dq isr_stub_2
-    dq isr_stub_3
-    dq isr_stub_4
-    dq isr_stub_5
-    dq isr_stub_6
-    dq isr_stub_7
-    dq isr_stub_8
-    dq isr_stub_9
-    dq isr_stub_10
-    dq isr_stub_11
-    dq isr_stub_12
-    dq isr_stub_13
-    dq isr_stub_14
-    dq isr_stub_15
-    dq isr_stub_16
-    dq isr_stub_17
-    dq isr_stub_18
-    dq isr_stub_19
-    dq isr_stub_20
-    dq isr_stub_21
-    dq isr_stub_22
-    dq isr_stub_23
-    dq isr_stub_24
-    dq isr_stub_25
-    dq isr_stub_26
-    dq isr_stub_27
-    dq isr_stub_28
-    dq isr_stub_29
-    dq isr_stub_30
-    dq isr_stub_31
+%assign i 0
+%rep 32
+    dq isr_stub_%+i
+    %assign i i+1
+%endrep
+
+align 8
+irq_stub_table:
+%assign i 0
+%rep 16
+    dq irq_stub_%+i
+    %assign i i+1
+%endrep

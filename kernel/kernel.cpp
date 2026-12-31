@@ -7,6 +7,7 @@
 #include "arch/x86_64/idt.hpp"
 #include "arch/x86_64/vmm.hpp"
 #include "mm/heap.hpp"
+#include "arch/x86_64/timer.hpp"
 
 // ============================================================
 // UNIVERSEOS KERNEL
@@ -1394,6 +1395,17 @@ extern "C" void kernel_main() {
         halt_forever();
     }
     Serial::print("UNIVERSEOS: kernel heap self-test passed\n");
+
+    if (!Timer::initialize()) {
+        Serial::print("UNIVERSEOS: PIC/PIT timer initialization failed\n");
+        halt_forever();
+    }
+    Serial::print("UNIVERSEOS: legacy PIC remapped; PIT configured at 100 Hz\n");
+    if (!Timer::self_test()) {
+        Serial::print("UNIVERSEOS: timer interrupt self-test failed\n");
+        halt_forever();
+    }
+    Serial::print("UNIVERSEOS: timer interrupt self-test passed\n");
 
     if (!Graphics::initialize()) {
         Serial::print("UNIVERSEOS: framebuffer initialization failed\n");

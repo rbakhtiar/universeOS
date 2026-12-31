@@ -2,7 +2,7 @@
 #include <stdint.h>
 
 namespace IDT {
-// Installs gates for the 32 architectural x86 exceptions.
-// External interrupts remain disabled.
+// Installs gates for 32 architectural exceptions and 16 remapped legacy PIC IRQs.
+// External interrupts remain masked until the interrupt controller is initialized.
 bool initialize();
 }

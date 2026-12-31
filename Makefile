@@ -22,6 +22,7 @@ CPU_SRC  := kernel/arch/x86_64/cpu.cpp
 IDT_SRC  := kernel/arch/x86_64/idt.cpp
 VMM_SRC  := kernel/arch/x86_64/vmm.cpp
 HEAP_SRC := kernel/mm/heap.cpp
+TIMER_SRC := kernel/arch/x86_64/timer.cpp
 ASM_SRC  := kernel/arch.asm
 RUST_SRC := kernel/rust_core.rs
 
@@ -30,6 +31,7 @@ CPU_OBJ  := $(BUILD)/cpu.o
 IDT_OBJ  := $(BUILD)/idt.o
 VMM_OBJ  := $(BUILD)/vmm.o
 HEAP_OBJ := $(BUILD)/heap.o
+TIMER_OBJ := $(BUILD)/timer.o
 ASM_OBJ  := $(BUILD)/arch.o
 RUST_OBJ := $(BUILD)/rust_core.o
 
@@ -45,6 +47,7 @@ CXXFLAGS := \
 	-fno-pic \
 	-fno-pie \
 	-fno-threadsafe-statics \
+	-mgeneral-regs-only \
 	-fno-use-cxa-atexit \
 	-m64 \
 	-mcmodel=kernel \
@@ -89,7 +92,7 @@ $(LIMINE_HEADER): | $(INCLUDE)
 		-o "$@"; \
 	fi
 
-$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/pmm.hpp kernel/arch/x86_64/cpu.hpp kernel/arch/x86_64/vmm.hpp kernel/mm/heap.hpp $(LIMINE_HEADER) | $(BUILD)
+$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/pmm.hpp kernel/arch/x86_64/cpu.hpp kernel/arch/x86_64/vmm.hpp kernel/mm/heap.hpp kernel/arch/x86_64/timer.hpp $(LIMINE_HEADER) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(CPP_SRC) -o $(CPP_OBJ)
 
 $(CPU_OBJ): $(CPU_SRC) kernel/arch/x86_64/cpu.hpp | $(BUILD)
@@ -104,6 +107,9 @@ $(VMM_OBJ): $(VMM_SRC) kernel/arch/x86_64/vmm.hpp kernel/arch/x86_64/cpu.hpp ker
 $(HEAP_OBJ): $(HEAP_SRC) kernel/mm/heap.hpp kernel/arch/x86_64/vmm.hpp kernel/pmm.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(HEAP_SRC) -o $(HEAP_OBJ)
 
+$(TIMER_OBJ): $(TIMER_SRC) kernel/arch/x86_64/timer.hpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c $(TIMER_SRC) -o $(TIMER_OBJ)
+
 $(ASM_OBJ): $(ASM_SRC) | $(BUILD)
 	$(NASM) -f elf64 $(ASM_SRC) -o $(ASM_OBJ)
 
@@ -114,13 +120,14 @@ $(RUST_OBJ): $(RUST_SRC) | $(BUILD)
 		$(RUST_SRC) \
 		-o $(RUST_OBJ)
 
-$(KERNEL): $(CPP_OBJ) $(CPU_OBJ) $(IDT_OBJ) $(VMM_OBJ) $(HEAP_OBJ) $(ASM_OBJ) $(RUST_OBJ)
+$(KERNEL): $(CPP_OBJ) $(CPU_OBJ) $(IDT_OBJ) $(VMM_OBJ) $(HEAP_OBJ) $(TIMER_OBJ) $(ASM_OBJ) $(RUST_OBJ)
 	$(CXX) $(LDFLAGS) \
 		$(CPP_OBJ) \
 		$(CPU_OBJ) \
 		$(IDT_OBJ) \
 		$(VMM_OBJ) \
 		$(HEAP_OBJ) \
+		$(TIMER_OBJ) \
 		$(ASM_OBJ) \
 		$(RUST_OBJ) \
 		-lgcc \
