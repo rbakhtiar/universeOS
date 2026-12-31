@@ -174,4 +174,26 @@ bool translate(uint64_t virtual_address, uint64_t& physical_address_out) {
                            (virtual_address & (PAGE_SIZE - 1));
     return true;
 }
+bool self_test() {
+    if (!ready)
+        return false;
+    constexpr uint64_t test_virtual = 0x0000400000000000ULL;
+    if (translate(test_virtual, *new uint64_t(0)))
+        return false;
+
+    const uint64_t frame = PhysicalMemory::allocate_page();
+    if (frame == 0)
+        return false;
+    bool ok = map_page(test_virtual, frame, PAGE_WRITABLE);
+    uint64_t translated = 0;
+    ok = ok && translate(test_virtual + 0x123, translated);
+    ok = ok && translated == frame + 0x123;
+    uint64_t unmapped = 0;
+    ok = unmap_page(test_virtual, &unmapped) && ok;
+    ok = (unmapped == frame) && ok;
+    ok = !translate(test_virtual, translated) && ok;
+    ok = PhysicalMemory::free_page(frame) && ok;
+    return ok;
+}
+
 }
