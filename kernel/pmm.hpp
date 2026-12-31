@@ -15,12 +15,12 @@ constexpr uint64_t MAX_FRAMES = MANAGED_BYTES / PAGE_SIZE;
 constexpr size_t BITMAP_BYTES = static_cast<size_t>(MAX_FRAMES / 8);
 constexpr uint64_t RESERVED_LOW_FRAMES = 256; // First 1 MiB.
 
-static uint8_t used_bitmap[BITMAP_BYTES];
-static uint8_t usable_bitmap[BITMAP_BYTES];
-static uint64_t free_pages = 0;
-static uint64_t usable_pages = 0;
-static uint64_t allocation_hint = RESERVED_LOW_FRAMES;
-static bool ready = false;
+inline uint8_t used_bitmap[BITMAP_BYTES];
+inline uint8_t usable_bitmap[BITMAP_BYTES];
+inline uint64_t free_pages = 0;
+inline uint64_t usable_pages = 0;
+inline uint64_t allocation_hint = RESERVED_LOW_FRAMES;
+inline bool ready = false;
 
 static inline bool bit_get(const uint8_t* bitmap, uint64_t frame) {
     return (bitmap[frame / 8] & (1u << (frame % 8))) != 0;
