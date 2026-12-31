@@ -85,7 +85,7 @@ void test_madt() {
     check(m.interrupt_override_count==1&&m.interrupt_overrides[0].gsi==2,"decode interrupt source override");
     auto bad=b; bad[45]=1; fix_checksum(bad.data(),bad.size(),9);
     check(!ACPI::inspect_madt(bad.data(),bad.size(),m),"reject zero-length MADT record");
-    bad=b; bad[45]=20; fix_checksum(bad.data(),bad.size(),9);
+    bad=b; bad[45]=40; fix_checksum(bad.data(),bad.size(),9);
     check(!ACPI::inspect_madt(bad.data(),bad.size(),m),"reject MADT record beyond table end");
     bad=b; bad[45]=7; fix_checksum(bad.data(),bad.size(),9);
     check(!ACPI::inspect_madt(bad.data(),bad.size(),m),"reject undersized known processor record");
