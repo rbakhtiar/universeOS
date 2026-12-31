@@ -12,8 +12,9 @@ The xAPIC bring-up path:
    cache-disable flags.
 3. Reads each I/O APIC version register and masks every advertised redirection
    input before enabling the local APIC.
-4. Sets the local APIC task priority to zero, masks timer/thermal/performance/
-   LINT/error LVT sources, and enables the spurious vector at 0xFF.
+4. Sets the local APIC task priority to zero, masks timer/thermal/performance/LINT1/error LVT sources, configures LINT0
+   for ExtINT delivery from the legacy 8259 PIC, and enables the spurious
+   vector at 0xFF.
 5. Uses a dedicated IDT gate and a no-EOI spurious interrupt return stub.
 
 ## Deliberate safety boundary
