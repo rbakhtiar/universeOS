@@ -99,6 +99,13 @@ bool initialize() {
     if (!hhdm_request.response || !PhysicalMemory::is_initialized())
         return false;
 
+    // This implementation indexes four-level paging structures. Refuse to
+    // proceed if five-level paging is active rather than mis-walk CR3.
+    uint64_t cr4 = 0;
+    asm volatile("mov %%cr4, %0" : "=r"(cr4));
+    if (cr4 & (1ULL << 12))
+        return false;
+
     direct_map_offset = hhdm_request.response->offset;
     uint64_t cr3 = 0;
     asm volatile("mov %%cr3, %0" : "=r"(cr3));
