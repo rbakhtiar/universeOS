@@ -21,6 +21,7 @@ CPP_SRC  := kernel/kernel.cpp
 CPU_SRC  := kernel/arch/x86_64/cpu.cpp
 IDT_SRC  := kernel/arch/x86_64/idt.cpp
 VMM_SRC  := kernel/arch/x86_64/vmm.cpp
+HEAP_SRC := kernel/mm/heap.cpp
 ASM_SRC  := kernel/arch.asm
 RUST_SRC := kernel/rust_core.rs
 
@@ -28,6 +29,7 @@ CPP_OBJ  := $(BUILD)/kernel.o
 CPU_OBJ  := $(BUILD)/cpu.o
 IDT_OBJ  := $(BUILD)/idt.o
 VMM_OBJ  := $(BUILD)/vmm.o
+HEAP_OBJ := $(BUILD)/heap.o
 ASM_OBJ  := $(BUILD)/arch.o
 RUST_OBJ := $(BUILD)/rust_core.o
 
@@ -99,6 +101,9 @@ $(IDT_OBJ): $(IDT_SRC) kernel/arch/x86_64/idt.hpp | $(BUILD)
 $(VMM_OBJ): $(VMM_SRC) kernel/arch/x86_64/vmm.hpp kernel/pmm.hpp $(LIMINE_HEADER) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(VMM_SRC) -o $(VMM_OBJ)
 
+$(HEAP_OBJ): $(HEAP_SRC) kernel/mm/heap.hpp kernel/arch/x86_64/vmm.hpp kernel/pmm.hpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c $(HEAP_SRC) -o $(HEAP_OBJ)
+
 $(ASM_OBJ): $(ASM_SRC) | $(BUILD)
 	$(NASM) -f elf64 $(ASM_SRC) -o $(ASM_OBJ)
 
@@ -109,12 +114,13 @@ $(RUST_OBJ): $(RUST_SRC) | $(BUILD)
 		$(RUST_SRC) \
 		-o $(RUST_OBJ)
 
-$(KERNEL): $(CPP_OBJ) $(CPU_OBJ) $(IDT_OBJ) $(VMM_OBJ) $(ASM_OBJ) $(RUST_OBJ)
+$(KERNEL): $(CPP_OBJ) $(CPU_OBJ) $(IDT_OBJ) $(VMM_OBJ) $(HEAP_OBJ) $(ASM_OBJ) $(RUST_OBJ)
 	$(CXX) $(LDFLAGS) \
 		$(CPP_OBJ) \
 		$(CPU_OBJ) \
 		$(IDT_OBJ) \
 		$(VMM_OBJ) \
+		$(HEAP_OBJ) \
 		$(ASM_OBJ) \
 		$(RUST_OBJ) \
 		-lgcc \
