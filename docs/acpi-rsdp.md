@@ -1,44 +1,29 @@
 # ACPI discovery and table validation
 
-UniverseOS requests the firmware Root System Description Pointer (RSDP)
-through Limine. It validates the signature, the ACPI 1.0 checksum, and (for
-revision 2 or later) the declared structure length and extended checksum
-before accepting the RSDT or XSDT address.
+UniverseOS requests the firmware RSDP through Limine and validates its signature,
+checksums, revision and root-table address. It maps the selected RSDT/XSDT into
+a reserved read-only, NX-when-supported virtual range; ACPI reclaimable memory
+is not assumed to be covered by the HHDM.
 
-## Address handling
+## Implemented parser coverage
 
-The repository requests Limine base revision 3. Under that protocol revision,
-the RSDP response contains a physical address. The HHDM is not guaranteed to
-map ACPI reclaimable memory, so the kernel must not blindly dereference
-`physical_address + hhdm_offset`.
+- RSDP legacy and extended validation.
+- Generic SDT length and checksum validation (maximum 1 MiB).
+- XSDT/RSDT signatures, entry alignment, bounds and physical-address reads.
+- MADT (APIC signature) fixed header and variable-length record parsing.
+- Processor Local APIC (type 0) and x2APIC (type 9) records.
+- I/O APIC (type 1), interrupt source overrides (type 2), Local APIC NMI
+  (type 4), Local APIC address override (type 5), and x2APIC NMI (type 10).
+- Unknown MADT record types are skipped only after validating their lengths.
+- Bounded output arrays and rejection of malformed, truncated, undersized,
+  zero-length and over-capacity known records.
+- Host-side tests cover valid and invalid RSDP, SDT, root-table and MADT data.
 
-After the physical and virtual memory managers are initialized, UniverseOS
-maps the RSDP and selected root table into a reserved kernel virtual range.
-The mappings are read-only and non-executable when NX is supported. Root
-table mappings are bounded to a maximum declared size of 1 MiB.
+## Important limitations
 
-## Implemented validation
-
-- RSDP signature, legacy checksum, revision, length and extended checksum.
-- Generic System Description Table (SDT) header length and checksum.
-- XSDT/RSDT signatures and entry-array alignment.
-- 64-bit XSDT and 32-bit RSDT physical-address extraction.
-- Bounds checks for mapped length, entry count and entry index.
-- Rejection of null root-table entries and malformed table payloads.
-- Boot-time mapping and validation of the selected XSDT/RSDT.
-- QEMU CI requires successful RSDP and root-table validation at 128 MiB,
-  512 MiB and 2 GiB RAM configurations.
-
-The host-side ACPI test suite covers valid ACPI 1.0/2.0+ RSDPs, valid XSDT and
-RSDT fixtures, malformed signatures, bad checksums, invalid lengths, partial
-entry payloads, short buffers, out-of-range indices and null entries.
-
-## Not yet implemented
-
-- Enumerating referenced tables and validating every referenced SDT.
-- MADT parsing and processor / I/O APIC topology discovery.
-- LAPIC/IOAPIC MMIO mapping and interrupt routing.
-- General ACPI power management (FADT/DSDT/SSDT), sleep states, or battery data.
-
-A validated root table does not mean APIC support or general ACPI
-power-management support is complete.
+This change adds a bounded MADT parser only. It does not yet enumerate and map
+the MADT from firmware at boot, enable the local APIC, map/configure I/O APICs,
+route interrupts, or remove the legacy PIC/PIT fallback. Those require separate
+MMIO mapping/cache policy, interrupt-controller programming and QEMU/hardware
+validation. ACPI power management (FADT/DSDT/SSDT), sleep states and battery
+support are not implemented by this parser.
