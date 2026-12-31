@@ -834,420 +834,386 @@ namespace Cursor {
 // ---------------- DESKTOP ----------------
 
 namespace Desktop {
-
-    static int wx = 0;
-    static int wy = 0;
-
-    static constexpr int WW = 440;
-    static constexpr int WH = 250;
-
-    static bool window_open = true;
-    static bool dragging = false;
-    static bool left_was_down = false;
-    static bool input_focused = true;
-
-    static int drag_x = 0;
-    static int drag_y = 0;
-
-    static char input[128] = {};
-    static size_t input_length = 0;
-
-    static char status[64] = "SYSTEM READY";
+    enum class App : uint8_t { Home, Files, Terminal, Clock, Notepad };
+    static App active_app = App::Home;
+    static int wx = 0, wy = 0;
+    static constexpr int WW = 520, WH = 350;
+    static bool window_open = true, dragging = false;
+    static bool left_was_down = false, input_focused = true;
+    static int drag_x = 0, drag_y = 0;
+    static char status[64] = "DESKTOP READY";
+    static char terminal_input[96] = {};
+    static size_t terminal_length = 0;
+    static char terminal_output[128] = "TYPE HELP FOR COMMANDS";
+    static char note_buffer[768] = {};
+    static size_t note_length = 0;
+    static char saved_note[768] = {};
+    static size_t saved_note_length = 0;
+    static int selected_file = 0;
+    static bool file_view_open = false;
+    static uint64_t last_clock_second = UINT64_MAX;
+    static constexpr const char* FILE_NAMES[4] = {
+        "README.TXT", "WELCOME.TXT", "SYSTEM.LOG", "NOTES.TXT"
+    };
 
     static void set_status(const char* message) {
         size_t i = 0;
-
         while (message[i] && i < sizeof(status) - 1) {
-            status[i] = message[i];
-            i++;
+            status[i] = message[i]; ++i;
         }
-
         status[i] = 0;
     }
-
-    static bool inside(int px, int py,
-                       int x, int y, int w, int h) {
-        return px >= x && py >= y &&
-               px < x + w && py < y + h;
+    static bool inside(int px, int py, int x, int y, int w, int h) {
+        return px >= x && py >= y && px < x + w && py < y + h;
     }
-
+    static void copy_text(char* dst, size_t cap, const char* src) {
+        if (!cap) return;
+        size_t i = 0;
+        while (src && src[i] && i + 1 < cap) { dst[i] = src[i]; ++i; }
+        dst[i] = 0;
+    }
+    static bool equal_ci(const char* a, const char* b) {
+        size_t i = 0;
+        while (a[i] && b[i]) {
+            char ca = a[i], cb = b[i];
+            if (ca >= 'a' && ca <= 'z') ca -= 32;
+            if (cb >= 'a' && cb <= 'z') cb -= 32;
+            if (ca != cb) return false;
+            ++i;
+        }
+        return a[i] == 0 && b[i] == 0;
+    }
+    static void number_text(uint64_t value, char* out, size_t cap) {
+        if (!cap) return;
+        char tmp[24]; size_t n = 0;
+        do { tmp[n++] = static_cast<char>('0' + value % 10); value /= 10; }
+        while (value && n < sizeof(tmp));
+        size_t i = 0;
+        while (n && i + 1 < cap) out[i++] = tmp[--n];
+        out[i] = 0;
+    }
+    static uint8_t cmos_read(uint8_t reg) {
+        outb(0x70, static_cast<uint8_t>(reg | 0x80));
+        return inb(0x71);
+    }
+    static uint8_t from_bcd(uint8_t value) {
+        return static_cast<uint8_t>((value & 0x0F) + ((value >> 4) * 10));
+    }
+    static void read_clock(char* time_out, size_t time_cap,
+                           char* date_out, size_t date_cap) {
+        uint8_t sec=0, min=0, hour=0, day=1, month=1, year=0, status_b=0;
+        bool stable = false;
+        for (int attempt = 0; attempt < 8; ++attempt) {
+            if (cmos_read(0x0A) & 0x80) continue;
+            sec=cmos_read(0x00); min=cmos_read(0x02); hour=cmos_read(0x04);
+            day=cmos_read(0x07); month=cmos_read(0x08); year=cmos_read(0x09);
+            status_b=cmos_read(0x0B);
+            if (!(cmos_read(0x0A) & 0x80)) { stable=true; break; }
+        }
+        if (!stable) {
+            copy_text(time_out,time_cap,"RTC BUSY");
+            copy_text(date_out,date_cap,"DATE UNAVAILABLE");
+            return;
+        }
+        const bool binary = (status_b & 0x04) != 0;
+        const bool mode24 = (status_b & 0x02) != 0;
+        const bool pm = (hour & 0x80) != 0;
+        hour &= 0x7F;
+        if (!binary) {
+            sec=from_bcd(sec); min=from_bcd(min); hour=from_bcd(hour);
+            day=from_bcd(day); month=from_bcd(month); year=from_bcd(year);
+        }
+        if (!mode24) {
+            if (hour == 12) hour = 0;
+            if (pm) hour = static_cast<uint8_t>(hour + 12);
+        }
+        char tmp[5];
+        size_t p=0;
+        tmp[p++]=static_cast<char>('0'+hour/10); tmp[p++]=static_cast<char>('0'+hour%10);
+        tmp[p++]=':'; tmp[p++]=static_cast<char>('0'+min/10); tmp[p++]=static_cast<char>('0'+min%10);
+        tmp[p++]=':'; tmp[p++]=static_cast<char>('0'+sec/10); tmp[p++]=static_cast<char>('0'+sec%10);
+        tmp[p]=0; copy_text(time_out,time_cap,tmp);
+        char date[16]; size_t d=0;
+        const uint16_t full_year=static_cast<uint16_t>(2000+year);
+        date[d++]=static_cast<char>('0'+full_year/1000);
+        date[d++]=static_cast<char>('0'+(full_year/100)%10);
+        date[d++]=static_cast<char>('0'+(full_year/10)%10);
+        date[d++]=static_cast<char>('0'+full_year%10); date[d++]='-';
+        date[d++]=static_cast<char>('0'+month/10); date[d++]=static_cast<char>('0'+month%10); date[d++]='-';
+        date[d++]=static_cast<char>('0'+day/10); date[d++]=static_cast<char>('0'+day%10); date[d]=0;
+        copy_text(date_out,date_cap,date);
+    }
+    static void draw_multiline(const char* value, int x, int y, int max_chars,
+                               int max_lines, uint32_t color) {
+        char line[88]; int col=0, row=0;
+        for (size_t i=0; value && value[i] && row<max_lines; ++i) {
+            if (value[i]=='\n' || col>=max_chars) {
+                line[col]=0; Graphics::text(x,y+row*12,line,color);
+                ++row; col=0;
+                if (value[i]=='\n') continue;
+            }
+            if (row>=max_lines) break;
+            line[col++]=value[i];
+        }
+        if (row<max_lines) { line[col]=0; Graphics::text(x,y+row*12,line,color); }
+    }
     static void initialize() {
-        wx = ((int)Graphics::width - WW) / 2;
-        wy = ((int)Graphics::height - WH) / 2;
-
-        if (wx < 0) wx = 0;
-        if (wy < 36) wy = 36;
+        wx=((int)Graphics::width-WW)/2; wy=((int)Graphics::height-WH)/2;
+        if (wx<0) wx=0; if (wy<36) wy=36;
     }
-
-    static void draw_raven_mark(int x, int y) {
+    static void draw_raven_mark(int x,int y) {
         static const char* const mark[22] = {
-            "..............####....",
-            ".............#######..",
-            "............#########.",
-            "...........#######....",
-            "...........#######....",
-            "..........########....",
-            ".........##########...",
-            "........###########...",
-            ".......############...",
-            "......#############...",
-            ".....#############....",
-            "....##############....",
-            "...#############......",
-            "..############........",
-            ".############.........",
-            ".##########............",
-            "..####.####............",
-            "........##.............",
-            ".........###...........",
-            "..........###..........",
-            "...........##..........",
+            "..............####....",".............#######..","............#########.",
+            "...........#######....","...........#######....","..........########....",
+            ".........##########...","........###########...",".......############...",
+            "......#############...",".....#############....","....##############....",
+            "...#############......","..############........",".############.........",
+            ".##########............","..####.####............","........##.............",
+            ".........###...........","..........###..........","...........##..........",
             "......................"
         };
-
-        for (int row = 0; row < 22; ++row) {
-            for (int col = 0; col < 22; ++col) {
-                if (mark[row][col] == '#')
-                    Graphics::pixel(x + col, y + row, Color::GOLD);
-            }
-        }
-
-        Graphics::pixel(x + 17, y + 4, 0x101A28);
+        for(int r=0;r<22;++r) for(int c=0;c<22;++c)
+            if(mark[r][c]=='#') Graphics::pixel(x+c,y+r,Color::GOLD);
+        Graphics::pixel(x+17,y+4,0x101A28);
     }
-
+    static const char* app_name() {
+        switch(active_app) {
+            case App::Files:return "FILES";
+            case App::Terminal:return "TERMINAL";
+            case App::Clock:return "CLOCK";
+            case App::Notepad:return "NOTEPAD";
+            default:return "UNIVERSEOS HOME";
+        }
+    }
     static void draw_background() {
-        const int screen_w = (int)Graphics::width;
-        const int screen_h = (int)Graphics::height;
-
-        Graphics::gradient_v(
-            0, 0, screen_w, screen_h,
-            0x142136, 0x080D17
-        );
-
-        // Restrained midnight top bar with a fine gold divider.
-        Graphics::gradient_v(
-            0, 0, screen_w, 36,
-            0x22344A, 0x111B2A
-        );
-        Graphics::rect(0, 35, screen_w, 1, Color::GOLD);
-
-        draw_raven_mark(10, 7);
-        Graphics::text(40, 14, "UNIVERSEOS", Color::WHITE);
-
-        Graphics::text(
-            screen_w - 115,
-            14,
-            "KERNEL",
-            Color::MUTED
-        );
-
-        // The dock uses one quiet gradient and a single metallic accent.
-        int dock_width = 220;
-        int dock_x = (screen_w - dock_width) / 2;
-        int dock_y = screen_h - 52;
-
-        Graphics::gradient_v(
-            0, screen_h - 62, screen_w, 62,
-            0x101A29, 0x080E18
-        );
-
-        Graphics::gradient_v(
-            dock_x, dock_y, dock_width, 40,
-            0x27384D, 0x121D2C
-        );
-        Graphics::outline(dock_x, dock_y, dock_width, 40, 0x46556B);
-        Graphics::rect(dock_x + 1, dock_y + 1, dock_width - 2, 1,
-                       Color::GOLD);
-
-        // Simple, consistent launcher marks rather than bright toy-like tiles.
-        Graphics::outline(dock_x + 16, dock_y + 10, 20, 20, Color::GOLD);
-        Graphics::rect(dock_x + 23, dock_y + 17, 6, 6, Color::GOLD);
-        Graphics::outline(dock_x + 54, dock_y + 10, 20, 20, Color::MUTED);
-        Graphics::rect(dock_x + 61, dock_y + 17, 6, 6, Color::MUTED);
-        Graphics::outline(dock_x + 92, dock_y + 10, 20, 20, Color::MUTED);
-        Graphics::rect(dock_x + 98, dock_y + 17, 8, 6, Color::MUTED);
-        Graphics::outline(dock_x + 130, dock_y + 10, 20, 20, Color::MUTED);
-        Graphics::rect(dock_x + 138, dock_y + 13, 4, 14, Color::MUTED);
-        Graphics::outline(dock_x + 168, dock_y + 10, 20, 20, Color::MUTED);
-        Graphics::rect(dock_x + 174, dock_y + 17, 8, 6, Color::MUTED);
+        const int sw=(int)Graphics::width, sh=(int)Graphics::height;
+        Graphics::gradient_v(0,0,sw,sh,0x142136,0x080D17);
+        Graphics::gradient_v(0,0,sw,36,0x22344A,0x111B2A);
+        Graphics::rect(0,35,sw,1,Color::GOLD);
+        draw_raven_mark(10,7);
+        Graphics::text(40,14,"UNIVERSEOS",Color::WHITE);
+        Graphics::text(sw-115,14,"SYSTEM",Color::MUTED);
+        Graphics::gradient_v(0,sh-62,sw,62,0x101A29,0x080E18);
+        const int dock_w=300, dock_x=(sw-dock_w)/2, dock_y=sh-52;
+        Graphics::gradient_v(dock_x,dock_y,dock_w,40,0x27384D,0x121D2C);
+        Graphics::outline(dock_x,dock_y,dock_w,40,0x46556B);
+        Graphics::rect(dock_x+1,dock_y+1,dock_w-2,1,Color::GOLD);
+        // Four launcher icons: file cabinet, terminal prompt, clock, notepad.
+        Graphics::outline(dock_x+17,dock_y+9,24,22,Color::GOLD);
+        Graphics::rect(dock_x+20,dock_y+13,18,2,Color::GOLD);
+        Graphics::rect(dock_x+20,dock_y+18,18,2,Color::GOLD);
+        Graphics::rect(dock_x+20,dock_y+23,18,2,Color::GOLD);
+        Graphics::outline(dock_x+77,dock_y+9,24,22,Color::MUTED);
+        Graphics::text(dock_x+82,dock_y+17,">_",Color::WHITE);
+        Graphics::outline(dock_x+137,dock_y+9,24,22,Color::MUTED);
+        Graphics::outline(dock_x+143,dock_y+15,12,12,Color::MUTED);
+        Graphics::rect(dock_x+149,dock_y+17,2,5,Color::GOLD);
+        Graphics::rect(dock_x+149,dock_y+21,4,2,Color::GOLD);
+        Graphics::outline(dock_x+197,dock_y+9,24,22,Color::MUTED);
+        Graphics::rect(dock_x+202,dock_y+14,14,2,Color::MUTED);
+        Graphics::rect(dock_x+202,dock_y+19,14,2,Color::MUTED);
+        Graphics::rect(dock_x+202,dock_y+24,10,2,Color::MUTED);
+        Graphics::text(dock_x+17,dock_y+32,"F",Color::GOLD);
+        Graphics::text(dock_x+77,dock_y+32,"T",Color::MUTED);
+        Graphics::text(dock_x+137,dock_y+32,"C",Color::MUTED);
+        Graphics::text(dock_x+197,dock_y+32,"N",Color::MUTED);
     }
-
+    static void draw_home() {
+        Graphics::text(wx+22,wy+58,"WELCOME TO UNIVERSEOS",Color::GOLD,2);
+        Graphics::text(wx+22,wy+100,"YOUR DESKTOP IS READY.",Color::WHITE);
+        Graphics::text(wx+22,wy+126,"OPEN AN APP FROM THE DOCK BELOW.",Color::MUTED);
+        Graphics::rect(wx+20,wy+158,WW-40,1,0x40516A);
+        Graphics::text(wx+22,wy+184,"FILES  -  BROWSE SYSTEM FILES",Color::WHITE);
+        Graphics::text(wx+22,wy+210,"TERMINAL  -  RUN COMMANDS",Color::WHITE);
+        Graphics::text(wx+22,wy+236,"CLOCK  -  LIVE SYSTEM TIME",Color::WHITE);
+        Graphics::text(wx+22,wy+262,"NOTEPAD  -  WRITE AND SAVE NOTES",Color::WHITE);
+        Graphics::text(wx+22,wy+310,"RAM-BASED DEMO FILES - NO DISK DRIVER YET",Color::GOLD);
+    }
+    static const char* file_content(int index) {
+        if(index==0) return "UNIVERSEOS\nX86-64 KERNEL PROTOTYPE\nBOOTED THROUGH LIMINE.\n";
+        if(index==1) return "WELCOME TO UNIVERSEOS.\nUSE THE DOCK TO OPEN APPS.\n";
+        if(index==2) return "BOOT: OK\nMEMORY: INITIALIZED\nACPI: PARSED\n";
+        return saved_note_length ? saved_note : "NO SAVED NOTE YET.\nOPEN NOTEPAD TO WRITE ONE.";
+    }
+    static void draw_files() {
+        Graphics::text(wx+20,wy+55,"VIRTUAL FILE SYSTEM",Color::GOLD);
+        Graphics::text(wx+20,wy+77,"SELECT A FILE TO OPEN",Color::MUTED);
+        if(file_view_open) {
+            Graphics::rect(wx+18,wy+92,WW-36,1,0x40516A);
+            Graphics::text(wx+22,wy+104,"BACKSPACE: BACK TO FILE LIST",Color::GOLD);
+            draw_multiline(file_content(selected_file),wx+22,wy+132,78,14,Color::WHITE);
+        } else {
+            for(int i=0;i<4;++i) {
+                const int y=wy+105+i*43;
+                Graphics::rect(wx+20,y-7,WW-40,34,i==selected_file?0x26384D:0x152236);
+                Graphics::outline(wx+20,y-7,WW-40,34,i==selected_file?Color::GOLD:0x34465D);
+                Graphics::text(wx+34,y+5,FILE_NAMES[i],Color::WHITE);
+                Graphics::text(wx+WW-95,y+5,"OPEN",Color::GOLD);
+            }
+        }
+        Graphics::text(wx+20,wy+322,"FILES ARE CURRENTLY IN-MEMORY DEMO CONTENT",Color::MUTED);
+    }
+    static void terminal_command() {
+        terminal_output[0]=0;
+        char cmd[96]; copy_text(cmd,sizeof(cmd),terminal_input);
+        while(cmd[0]==' ') {
+            size_t i=0; while(cmd[i]) { cmd[i]=cmd[i+1]; ++i; }
+        }
+        if(equal_ci(cmd,"HELP")) copy_text(terminal_output,sizeof(terminal_output),"HELP LS CLEAR DATE TIME UPTIME ABOUT CAT README.TXT ECHO");
+        else if(equal_ci(cmd,"LS")) copy_text(terminal_output,sizeof(terminal_output),"README.TXT WELCOME.TXT SYSTEM.LOG NOTES.TXT");
+        else if(equal_ci(cmd,"CLEAR")) copy_text(terminal_output,sizeof(terminal_output),"TERMINAL CLEARED.");
+        else if(equal_ci(cmd,"DATE") || equal_ci(cmd,"TIME")) {
+            char t[16],d[20]; read_clock(t,sizeof(t),d,sizeof(d));
+            copy_text(terminal_output,sizeof(terminal_output),equal_ci(cmd,"DATE")?d:t);
+        } else if(equal_ci(cmd,"UPTIME")) {
+            char n[24]; number_text(Timer::ticks()/100,n,sizeof(n));
+            copy_text(terminal_output,sizeof(terminal_output),"UPTIME SECONDS: ");
+            size_t p=0; while(terminal_output[p])++p;
+            size_t q=0; while(n[q]&&p+1<sizeof(terminal_output))terminal_output[p++]=n[q++];
+            terminal_output[p]=0;
+        } else if(equal_ci(cmd,"ABOUT")) copy_text(terminal_output,sizeof(terminal_output),"UNIVERSEOS X86-64 KERNEL - RAVEN SOFTWARE");
+        else if(equal_ci(cmd,"CAT README.TXT")) copy_text(terminal_output,sizeof(terminal_output),"UNIVERSEOS X86-64 PROTOTYPE. BOOTS IN QEMU.");
+        else if(cmd[0]=='E'&&cmd[1]=='C'&&cmd[2]=='H'&&cmd[3]=='O'&&cmd[4]==' ') copy_text(terminal_output,sizeof(terminal_output),cmd+5);
+        else if(cmd[0]==0) copy_text(terminal_output,sizeof(terminal_output),"");
+        else copy_text(terminal_output,sizeof(terminal_output),"UNKNOWN COMMAND - TYPE HELP");
+        terminal_input[0]=0; terminal_length=0;
+    }
+    static void draw_terminal() {
+        Graphics::text(wx+20,wy+55,"UNIVERSE SHELL",Color::GOLD);
+        Graphics::rect(wx+18,wy+78,WW-36,1,0x40516A);
+        Graphics::text(wx+22,wy+100,"UNIVERSEOS TERMINAL - TYPE HELP",Color::MUTED);
+        Graphics::text(wx+22,wy+145,">",Color::GOLD);
+        Graphics::text(wx+34,wy+145,terminal_input,Color::WHITE);
+        Graphics::text(wx+22,wy+190,"OUTPUT:",Color::MUTED);
+        draw_multiline(terminal_output,wx+22,wy+215,78,4,Color::WHITE);
+        Graphics::text(wx+20,wy+322,"ENTER RUNS COMMAND - BACKSPACE EDITS",Color::MUTED);
+    }
+    static void draw_clock() {
+        char time[16],date[20],uptime[24];
+        read_clock(time,sizeof(time),date,sizeof(date));
+        number_text(Timer::ticks()/100,uptime,sizeof(uptime));
+        Graphics::text(wx+20,wy+60,"SYSTEM CLOCK",Color::GOLD);
+        Graphics::text(wx+45,wy+130,time,Color::WHITE,4);
+        Graphics::text(wx+150,wy+205,date,Color::MUTED,2);
+        Graphics::text(wx+20,wy+275,"KERNEL UPTIME (SECONDS):",Color::MUTED);
+        Graphics::text(wx+220,wy+275,uptime,Color::GOLD);
+        Graphics::text(wx+20,wy+322,"TIME READ FROM CMOS REAL-TIME CLOCK",Color::MUTED);
+    }
+    static void save_note() {
+        copy_text(saved_note,sizeof(saved_note),note_buffer);
+        saved_note_length=note_length;
+        set_status("NOTE SAVED IN RAM");
+    }
+    static void draw_notepad() {
+        Graphics::text(wx+20,wy+55,"UNTITLED.TXT",Color::GOLD);
+        Graphics::rect(wx+WW-104,wy+45,78,24,0x27384D);
+        Graphics::outline(wx+WW-104,wy+45,78,24,Color::GOLD);
+        Graphics::text(wx+WW-91,wy+53,"SAVE",Color::WHITE);
+        Graphics::rect(wx+18,wy+80,WW-36,WH-112,Color::INPUT);
+        Graphics::outline(wx+18,wy+80,WW-36,WH-112,Color::MUTED);
+        draw_multiline(note_buffer,wx+28,wy+94,78,18,Color::WHITE);
+        Graphics::text(wx+20,wy+322,"TYPE TO EDIT - SAVE STORES NOTE IN RAM",Color::MUTED);
+    }
     static void draw_window() {
-        if (!window_open)
-            return;
-
-        Graphics::rect(wx + 5, wy + 5, WW, WH, Color::SHADOW);
-        Graphics::gradient_v(
-            wx, wy, WW, WH,
-            0x172539, 0x0D1522
-        );
-        Graphics::outline(wx, wy, WW, WH, 0x40516A);
-
-        // Window title bar.
-        Graphics::gradient_v(wx, wy, WW, 32, 0x2A3D55, 0x1A293C);
-        Graphics::rect(wx, wy + 31, WW, 1, Color::GOLD);
-
-        Graphics::text(
-            wx + 13,
-            wy + 12,
-            "UNIVERSE TERMINAL",
-            Color::WHITE
-        );
-
-        // Close button.
-        Graphics::rect(wx + WW - 25, wy + 8, 12, 12, Color::RED);
-
-        // Welcome.
-        Graphics::text(
-            wx + 18,
-            wy + 52,
-            "WELCOME TO UNIVERSEOS",
-            Color::GOLD,
-            2
-        );
-
-        Graphics::text(
-            wx + 18,
-            wy + 85,
-            "YOUR SYSTEM IS RUNNING.",
-            Color::MUTED
-        );
-
-        Graphics::text(
-            wx + 18,
-            wy + 105,
-            "KEYBOARD AND MOUSE READY.",
-            Color::MUTED
-        );
-
-        Graphics::text(
-            wx + 18,
-            wy + 135,
-            "TYPE SOMETHING BELOW:",
-            Color::WHITE
-        );
-
-        // Input box.
-        Graphics::rect(
-            wx + 16, wy + 153,
-            WW - 32, 32,
-            Color::INPUT
-        );
-
-        Graphics::outline(
-            wx + 16, wy + 153,
-            WW - 32, 32,
-            input_focused ? Color::GOLD : Color::MUTED
-        );
-
-        Graphics::text(
-            wx + 23,
-            wy + 166,
-            input,
-            Color::WHITE
-        );
-
-        Graphics::text(
-            wx + 18,
-            wy + 205,
-            status,
-            Color::GOLD
-        );
-
-        Graphics::text(
-            wx + 18,
-            wy + 225,
-            "ESC CLOSES OR OPENS WINDOW",
-            Color::MUTED
-        );
+        if(!window_open)return;
+        Graphics::rect(wx+5,wy+5,WW,WH,Color::SHADOW);
+        Graphics::gradient_v(wx,wy,WW,WH,0x172539,0x0D1522);
+        Graphics::outline(wx,wy,WW,WH,0x40516A);
+        Graphics::gradient_v(wx,wy,WW,32,0x2A3D55,0x1A293C);
+        Graphics::rect(wx,wy+31,WW,1,Color::GOLD);
+        Graphics::text(wx+13,wy+12,app_name(),Color::WHITE);
+        Graphics::rect(wx+WW-25,wy+8,12,12,Color::RED);
+        switch(active_app) {
+            case App::Files:draw_files();break;
+            case App::Terminal:draw_terminal();break;
+            case App::Clock:draw_clock();break;
+            case App::Notepad:draw_notepad();break;
+            default:draw_home();break;
+        }
+        Graphics::text(wx+20,wy+WH-18,status,Color::GOLD);
     }
-
-    // Keep a save-under copy of only the window rectangle. Moving, closing or
-    // updating the window restores/repaints this area instead of redrawing the
-    // entire framebuffer.
-    static constexpr int WINDOW_SAVE_W = WW + 5;
-    static constexpr int WINDOW_SAVE_H = WH + 5;
-    static uint32_t window_under[WINDOW_SAVE_H][WINDOW_SAVE_W] = {};
-    static int window_under_x = 0;
-    static int window_under_y = 0;
-    static bool window_under_valid = false;
-
+    static constexpr int WINDOW_SAVE_W=WW+5, WINDOW_SAVE_H=WH+5;
+    static uint32_t window_under[WINDOW_SAVE_H][WINDOW_SAVE_W]={};
+    static int window_under_x=0,window_under_y=0;
+    static bool window_under_valid=false;
     static void restore_window_under() {
-        if (!window_under_valid)
-            return;
-
-        for (int row = 0; row < WINDOW_SAVE_H; ++row) {
-            for (int col = 0; col < WINDOW_SAVE_W; ++col) {
-                Graphics::pixel(window_under_x + col,
-                                window_under_y + row,
-                                window_under[row][col]);
-            }
-        }
-
-        window_under_valid = false;
+        if(!window_under_valid)return;
+        for(int r=0;r<WINDOW_SAVE_H;++r)for(int c=0;c<WINDOW_SAVE_W;++c)
+            Graphics::pixel(window_under_x+c,window_under_y+r,window_under[r][c]);
+        window_under_valid=false;
     }
-
     static void capture_window_under() {
-        window_under_x = wx;
-        window_under_y = wy;
-
-        for (int row = 0; row < WINDOW_SAVE_H; ++row) {
-            for (int col = 0; col < WINDOW_SAVE_W; ++col) {
-                window_under[row][col] =
-                    Graphics::read_pixel(wx + col, wy + row);
-            }
-        }
-
-        window_under_valid = true;
+        window_under_x=wx;window_under_y=wy;
+        for(int r=0;r<WINDOW_SAVE_H;++r)for(int c=0;c<WINDOW_SAVE_W;++c)
+            window_under[r][c]=Graphics::read_pixel(wx+c,wy+r);
+        window_under_valid=true;
     }
-
-    static void draw_window_layer() {
-        if (!window_open)
-            return;
-
-        capture_window_under();
-        draw_window();
+    static void draw_window_layer(){if(window_open){capture_window_under();draw_window();}}
+    static void redraw_window_layer(){if(window_open){restore_window_under();draw_window_layer();}}
+    static void render(){draw_background();if(window_open)draw_window_layer();}
+    static void launch(App app) {
+        if(window_open)restore_window_under();
+        active_app=app;window_open=true;dragging=false;input_focused=true;
+        if(app==App::Files)file_view_open=false;
+        set_status("APP OPENED");
+        redraw_window_layer();
     }
-
-    static void redraw_window_layer() {
-        if (!window_open)
-            return;
-
-        restore_window_under();
-        draw_window_layer();
-    }
-
-    static void render() {
-        draw_background();
-        if (window_open)
-            draw_window_layer();
-    }
-
-    static void open_window() {
-        window_open = true;
-        dragging = false;
-        set_status("WINDOW OPENED");
-        draw_window_layer();
-    }
-
-    static void close_window() {
-        restore_window_under();
-        window_open = false;
-        dragging = false;
-        set_status("WINDOW CLOSED");
-    }
-
+    static void close_window(){restore_window_under();window_open=false;dragging=false;set_status("WINDOW CLOSED");}
     static void mouse_event() {
-        int mx = Mouse::x;
-        int my = Mouse::y;
-        bool left_pressed = Mouse::left && !left_was_down;
-        left_was_down = Mouse::left;
-
-        int dock_x = ((int)Graphics::width - 220) / 2;
-        int dock_y = (int)Graphics::height - 52;
-
-        if (left_pressed && !window_open &&
-            inside(mx, my, dock_x + 16, dock_y + 10, 20, 20)) {
-            open_window();
-        }
-
-        if (!window_open) {
-            if (!Mouse::left)
-                dragging = false;
-            return;
-        }
-
-        if (left_pressed) {
-            if (inside(mx, my, wx + WW - 29, wy + 4, 24, 24)) {
-                close_window();
-                return;
-            }
-
-            if (inside(mx, my, wx, wy, WW, 32)) {
-                dragging = true;
-                drag_x = mx - wx;
-                drag_y = my - wy;
-            } else if (inside(mx, my, wx, wy, WW, WH)) {
-                bool next_focus = inside(
-                    mx, my,
-                    wx + 16, wy + 153,
-                    WW - 32, 32
-                );
-
-                if (next_focus != input_focused) {
-                    input_focused = next_focus;
-                    redraw_window_layer();
+        const int mx=Mouse::x,my=Mouse::y;
+        const bool pressed=Mouse::left&&!left_was_down;
+        left_was_down=Mouse::left;
+        const int dock_x=((int)Graphics::width-300)/2,dock_y=(int)Graphics::height-52;
+        if(pressed&&inside(mx,my,dock_x+12,dock_y+5,48,36)){launch(App::Files);return;}
+        if(pressed&&inside(mx,my,dock_x+72,dock_y+5,48,36)){launch(App::Terminal);return;}
+        if(pressed&&inside(mx,my,dock_x+132,dock_y+5,48,36)){launch(App::Clock);return;}
+        if(pressed&&inside(mx,my,dock_x+192,dock_y+5,48,36)){launch(App::Notepad);return;}
+        if(!window_open){if(!Mouse::left)dragging=false;return;}
+        if(pressed) {
+            if(inside(mx,my,wx+WW-29,wy+4,24,24)){close_window();return;}
+            if(inside(mx,my,wx,wy,WW,32)){dragging=true;drag_x=mx-wx;drag_y=my-wy;return;}
+            if(active_app==App::Files) {
+                if(file_view_open&&inside(mx,my,wx+15,wy+94,WW-30,34)){file_view_open=false;redraw_window_layer();return;}
+                if(!file_view_open)for(int i=0;i<4;++i)if(inside(mx,my,wx+20,wy+98+i*43,WW-40,38)){
+                    selected_file=i;file_view_open=true;redraw_window_layer();return;
                 }
-            }
+            } else if(active_app==App::Notepad&&inside(mx,my,wx+WW-108,wy+42,86,30)) {
+                save_note();redraw_window_layer();return;
+            } else if(active_app==App::Terminal) input_focused=inside(mx,my,wx+15,wy+125,WW-30,50);
+            else input_focused=inside(mx,my,wx,wy,WW,WH);
         }
-
-        if (!Mouse::left)
-            dragging = false;
-
-        if (dragging) {
-            int old_wx = wx;
-            int old_wy = wy;
-
-            wx = mx - drag_x;
-            wy = my - drag_y;
-
-            int max_x = (int)Graphics::width - WW;
-            int max_y = (int)Graphics::height - WH - 62;
-
-            if (max_x < 0) max_x = 0;
-            if (max_y < 36) max_y = 36;
-
-            if (wx < 0) wx = 0;
-            if (wy < 36) wy = 36;
-            if (wx > max_x) wx = max_x;
-            if (wy > max_y) wy = max_y;
-
-            if (wx != old_wx || wy != old_wy)
-                redraw_window_layer();
+        if(!Mouse::left)dragging=false;
+        if(dragging) {
+            int oldx=wx,oldy=wy;wx=mx-drag_x;wy=my-drag_y;
+            int maxx=(int)Graphics::width-WW,maxy=(int)Graphics::height-WH-62;
+            if(maxx<0)maxx=0;if(maxy<36)maxy=36;
+            if(wx<0)wx=0;if(wy<36)wy=36;if(wx>maxx)wx=maxx;if(wy>maxy)wy=maxy;
+            if(wx!=oldx||wy!=oldy)redraw_window_layer();
         }
     }
-
     static void keyboard_event(char c) {
-        if (c == 27) {
-            if (window_open)
-                close_window();
-            else
-                open_window();
-
-            return;
-        }
-
-        if (!window_open || !input_focused)
-            return;
-
-        if (c == '\b') {
-            if (input_length > 0) {
-                input[--input_length] = 0;
+        if(c==27){if(window_open)close_window();else launch(App::Home);return;}
+        if(!window_open||!input_focused)return;
+        if(active_app==App::Terminal) {
+            if(c=='\b'){if(terminal_length){terminal_input[--terminal_length]=0;}redraw_window_layer();return;}
+            if(c=='\n'){terminal_command();set_status("COMMAND EXECUTED");redraw_window_layer();return;}
+            if(c>=32&&c<=126&&terminal_length<sizeof(terminal_input)-1){
+                terminal_input[terminal_length++]=c;terminal_input[terminal_length]=0;redraw_window_layer();
             }
-
-            set_status("TEXT EDITED");
-            redraw_window_layer();
-            return;
-        }
-
-        if (c == '\n') {
-            set_status("ENTER PRESSED");
-            input_length = 0;
-            input[0] = 0;
-            redraw_window_layer();
-            return;
-        }
-
-        if (c >= 32 && c <= 126 &&
-            input_length < sizeof(input) - 1) {
-            input[input_length++] = c;
-            input[input_length] = 0;
-            set_status("KEYBOARD INPUT RECEIVED");
-            redraw_window_layer();
-        }
+        } else if(active_app==App::Notepad) {
+            if(c=='\b'){if(note_length){note_buffer[--note_length]=0;}set_status("EDITING NOTE");redraw_window_layer();return;}
+            if(c=='\n'&&note_length<sizeof(note_buffer)-1){note_buffer[note_length++]='\n';note_buffer[note_length]=0;redraw_window_layer();return;}
+            if(c>=32&&c<=126&&note_length<sizeof(note_buffer)-1){
+                note_buffer[note_length++]=c;note_buffer[note_length]=0;set_status("EDITING NOTE");redraw_window_layer();
+            }
+        } else if(active_app==App::Files&&c=='\b'&&file_view_open){file_view_open=false;redraw_window_layer();}
+    }
+    static void tick() {
+        if(active_app!=App::Clock||!window_open)return;
+        const uint64_t second=Timer::ticks()/100;
+        if(second!=last_clock_second){last_clock_second=second;redraw_window_layer();}
     }
 }
-
 // ---------------- INPUT POLLING ----------------
 
 static void poll_input() {
