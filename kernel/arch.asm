@@ -4,7 +4,8 @@ SECTION .text
 GLOBAL _start
 GLOBAL arch_halt
 GLOBAL isr_stub_table
-GLOBAL irq_stub_table\nGLOBAL apic_spurious_stub
+GLOBAL irq_stub_table
+GLOBAL apic_spurious_stub
 EXTERN kernel_main
 EXTERN interrupt_exception_handler
 EXTERN interrupt_irq_handler
