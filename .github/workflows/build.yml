@@ -73,17 +73,21 @@ jobs:
             -no-shutdown > build/qemu-serial.log 2>&1
           qemu_status=$?
           set -e
-          if ! grep -Fq "UNIVERSEOS: physical memory self-test passed" build/qemu-serial.log; then
-            cat build/qemu-serial.log
-            echo "ERROR: UniverseOS physical memory self-test did not pass."
-            exit 1
-          fi
-          if ! grep -Fq "UNIVERSEOS_BOOT_OK" build/qemu-serial.log; then
-            cat build/qemu-serial.log
-            echo "ERROR: UniverseOS boot marker was not observed in QEMU (exit code: $qemu_status)."
-            exit 1
-          fi
-          echo "QEMU observed the UniverseOS kernel boot marker."
+          required_markers=(
+            "UNIVERSEOS: exception IDT installed"
+            "UNIVERSEOS: physical memory self-test passed"
+            "UNIVERSEOS: virtual memory self-test passed"
+            "UNIVERSEOS: kernel heap self-test passed"
+            "UNIVERSEOS_BOOT_OK"
+          )
+          for marker in "${required_markers[@]}"; do
+            if ! grep -Fq "$marker" build/qemu-serial.log; then
+              cat build/qemu-serial.log
+              echo "ERROR: Required boot marker missing: $marker (QEMU exit code: $qemu_status)."
+              exit 1
+            fi
+          done
+          echo "QEMU observed all required UniverseOS subsystem test markers."
 
       - name: Upload UniverseOS ISO
         uses: actions/upload-artifact@v4
