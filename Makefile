@@ -23,7 +23,7 @@ IDT_SRC  := kernel/arch/x86_64/idt.cpp
 VMM_SRC  := kernel/arch/x86_64/vmm.cpp
 HEAP_SRC := kernel/mm/heap.cpp
 TIMER_SRC := kernel/arch/x86_64/timer.cpp
-ACPI_SRC := kernel/arch/x86_64/acpi.cpp
+ACPI_SRC := kernel/arch/x86_64/acpi.cpp\nAPIC_SRC := kernel/arch/x86_64/apic.cpp
 ASM_SRC  := kernel/arch.asm
 RUST_SRC := kernel/rust_core.rs
 
@@ -33,7 +33,7 @@ IDT_OBJ  := $(BUILD)/idt.o
 VMM_OBJ  := $(BUILD)/vmm.o
 HEAP_OBJ := $(BUILD)/heap.o
 TIMER_OBJ := $(BUILD)/timer.o
-ACPI_OBJ := $(BUILD)/acpi.o
+ACPI_OBJ := $(BUILD)/acpi.o\nAPIC_OBJ := $(BUILD)/apic.o
 ASM_OBJ  := $(BUILD)/arch.o
 RUST_OBJ := $(BUILD)/rust_core.o
 
@@ -125,7 +125,7 @@ $(RUST_OBJ): $(RUST_SRC) | $(BUILD)
 		$(RUST_SRC) \
 		-o $(RUST_OBJ)
 
-$(KERNEL): $(CPP_OBJ) $(CPU_OBJ) $(IDT_OBJ) $(VMM_OBJ) $(HEAP_OBJ) $(TIMER_OBJ) $(ACPI_OBJ) $(ASM_OBJ) $(RUST_OBJ)
+$(KERNEL): $(CPP_OBJ) $(CPU_OBJ) $(IDT_OBJ) $(VMM_OBJ) $(HEAP_OBJ) $(TIMER_OBJ) $(ACPI_OBJ) $(APIC_OBJ) $(ASM_OBJ) $(RUST_OBJ)
 	$(CXX) $(LDFLAGS) \
 		$(CPP_OBJ) \
 		$(CPU_OBJ) \
