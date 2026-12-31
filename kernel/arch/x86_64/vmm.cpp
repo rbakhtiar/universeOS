@@ -324,7 +324,9 @@ bool self_test() {
     ok = !map_page(test_virtual, frame + 1, requested_flags) && ok;
     ok = !map_page(0x0000800000000000ULL, frame, requested_flags) && ok;
     ok = !map_page(test_virtual, frame, requested_flags | (1ULL << 10)) && ok;
-    ok = !map_page(test_virtual, frame, requested_flags | PAGE_PRESENT) && ok;
+    ok = !map_page(test_virtual, 0x0010000000000000ULL,
+                    requested_flags) && ok;
+    ok = !unmap_page(test_virtual + 1) && ok;
     if (!no_execute_available)
         ok = !map_page(test_virtual, frame, requested_flags | PAGE_NO_EXECUTE) && ok;
 
