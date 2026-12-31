@@ -85,7 +85,11 @@ void* allocate(size_t bytes) {
         if (frame == 0)
             break;
         const uint64_t address = HEAP_BASE + (run_start + mapped) * PAGE_SIZE;
-        if (!VirtualMemory::map_page(address, frame, VirtualMemory::PAGE_WRITABLE)) {
+        const uint64_t heap_flags =
+            VirtualMemory::PAGE_WRITABLE |
+            (VirtualMemory::supports_no_execute()
+                ? VirtualMemory::PAGE_NO_EXECUTE : 0);
+        if (!VirtualMemory::map_page(address, frame, heap_flags)) {
             PhysicalMemory::free_page(frame);
             break;
         }
