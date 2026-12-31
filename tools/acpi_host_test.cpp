@@ -140,7 +140,7 @@ void test_sdt_and_root_tables() {
 void test_madt() {
     std::array<std::uint8_t, 64> b{};
     std::memcpy(b.data(), "APIC", 4);
-    b[4] = 64; b[36] = 0x00; b[37] = 0xF0; b[38] = 0xFE; b[40] = 1;
+    b[4] = 64; b[36] = 0x00; b[37] = 0x00; b[38] = 0xE0; b[39] = 0xFE; b[40] = 1;
     b[44] = 0; b[45] = 8;             // processor LAPIC
     b[52] = 1; b[53] = 12; b[54] = 2; // IOAPIC
     b[56] = 0x00; b[57] = 0x10; b[58] = 0x00; b[59] = 0xF0;
