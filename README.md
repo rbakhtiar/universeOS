@@ -21,7 +21,8 @@ The current kernel includes:
 - Release manifests are checked for safe artifact names and well-formed SHA-256 digests before integrity verification.
 - A dark navy and muted-gold desktop palette with a small raven mark in the top bar.
 - A small `no_std` Rust helper component.
-- CPUID-based x86-64 processor and feature discovery.
+- CPUID-based x86-64 processor and feature discovery, including a distinction between hardware AVX capability and AVX actually enabled by OSXSAVE/XCR0 state; AVX is never advertised as usable based on the hardware bit alone.
+- Boot-time CPU discovery invariant checks and diagnostics for selected features including PCID, SMEP, SMAP, INVPCID, FSGSBASE, ERMS and RDSEED.
 - An IDT with fatal diagnostic stubs for the 32 architecturally defined exception vectors; external IRQ routing is not yet enabled.
 - A four-level x86-64 virtual memory manager that edits the active page tables, maps and unmaps 4 KiB pages, and translates 4 KiB, 2 MiB and 1 GiB mappings.
 - CPU-verified NX page protection: EFER.NXE is enabled only when CPUID reports NX and MSR support; heap pages are non-executable when NX is available.
