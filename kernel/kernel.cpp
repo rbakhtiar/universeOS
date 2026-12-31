@@ -1401,10 +1401,10 @@ extern "C" void kernel_main() {
     Serial::print("UNIVERSEOS: virtual memory self-test passed\n");
 
     // Base revision 3 returns a physical RSDP address. ACPI reclaimable
-    // memory is not guaranteed to be covered by Limine's HHDM, so temporarily
-    // map the two pages that can contain the bounded (<= 4 KiB) RSDP.
+    // memory is not guaranteed to be covered by Limine's HHDM, so map the two pages containing the bounded (<= 4 KiB) RSDP read-only at a
+    // reserved kernel virtual address. Keep this tiny mapping for later ACPI work.
     if (rsdp_request.response && rsdp_request.response->address) {
-        constexpr uint64_t ACPI_TEMP_VA = 0x0000500000000000ULL;
+        constexpr uint64_t ACPI_RSDP_VA = 0x0000500000000000ULL;
         const uint64_t rsdp_physical = static_cast<uint64_t>(
             reinterpret_cast<uintptr_t>(rsdp_request.response->address));
         const uint64_t page_base = rsdp_physical & ~(VirtualMemory::PAGE_SIZE - 1);
@@ -1414,10 +1414,10 @@ extern "C" void kernel_main() {
 
         if (page_base <= UINT64_MAX - VirtualMemory::PAGE_SIZE) {
             first_mapped = VirtualMemory::map_page(
-                ACPI_TEMP_VA, page_base, VirtualMemory::PAGE_PRESENT);
+                ACPI_RSDP_VA, page_base, VirtualMemory::PAGE_PRESENT);
             if (first_mapped) {
                 second_mapped = VirtualMemory::map_page(
-                    ACPI_TEMP_VA + VirtualMemory::PAGE_SIZE,
+                    ACPI_RSDP_VA + VirtualMemory::PAGE_SIZE,
                     page_base + VirtualMemory::PAGE_SIZE,
                     VirtualMemory::PAGE_PRESENT);
             }
@@ -1425,7 +1425,7 @@ extern "C" void kernel_main() {
 
         if (first_mapped && second_mapped) {
             const auto* rsdp_virtual = reinterpret_cast<const void*>(
-                ACPI_TEMP_VA + page_offset);
+                ACPI_RSDP_VA + page_offset);
             ACPI::RsdpInfo firmware_acpi{};
             if (ACPI::inspect_rsdp(rsdp_virtual, firmware_acpi)) {
                 Serial::print("UNIVERSEOS: ACPI RSDP validated revision=");
@@ -1439,10 +1439,6 @@ extern "C" void kernel_main() {
             Serial::print("UNIVERSEOS: ACPI RSDP temporary mapping failed\n");
         }
 
-        if (second_mapped)
-            VirtualMemory::unmap_page(ACPI_TEMP_VA + VirtualMemory::PAGE_SIZE);
-        if (first_mapped)
-            VirtualMemory::unmap_page(ACPI_TEMP_VA);
     } else {
         Serial::print("UNIVERSEOS: ACPI RSDP unavailable from bootloader\n");
     }
