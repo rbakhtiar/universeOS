@@ -99,18 +99,26 @@ static inline uint64_t allocate_page() {
     return 0;
 }
 
-// Releases only an aligned usable frame that is currently allocated.
-// Invalid addresses and double frees are rejected.
-static inline bool free_page(uint64_t physical_address) {
-    if (!ready || physical_address == 0 || (physical_address % PAGE_SIZE) != 0)
+// Check release eligibility without changing allocator state. This lets
+// higher-level allocators preflight a complete range before unmapping it.
+static inline bool can_free_page(uint64_t physical_address) {
+    if (!ready || physical_address == 0 ||
+        (physical_address % PAGE_SIZE) != 0)
         return false;
 
     const uint64_t frame = physical_address / PAGE_SIZE;
     if (frame < RESERVED_LOW_FRAMES || frame >= MAX_FRAMES)
         return false;
-    if (!bit_get(usable_bitmap, frame) || !bit_get(used_bitmap, frame))
+    return bit_get(usable_bitmap, frame) && bit_get(used_bitmap, frame);
+}
+
+// Releases only an aligned usable frame that is currently allocated.
+// Invalid addresses and double frees are rejected.
+static inline bool free_page(uint64_t physical_address) {
+    if (!can_free_page(physical_address))
         return false;
 
+    const uint64_t frame = physical_address / PAGE_SIZE;
     bit_clear(used_bitmap, frame);
     ++free_pages;
     if (frame < allocation_hint)
