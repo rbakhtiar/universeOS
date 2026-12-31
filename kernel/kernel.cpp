@@ -1348,7 +1348,7 @@ extern "C" void kernel_main() {
     Serial::print("UNIVERSEOS: CPU discovery self-test passed\n");
     if (rsdp_request.response && rsdp_request.response->address &&
         hhdm_request.response) {
-        const uint64_t rsdp_physical = rsdp_request.response->address;
+        const uint64_t rsdp_physical = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(rsdp_request.response->address));
         const uint64_t hhdm_offset = hhdm_request.response->offset;
         if (rsdp_physical <= (~uint64_t{0} - hhdm_offset)) {
             const auto* rsdp_virtual = reinterpret_cast<const void*>(
