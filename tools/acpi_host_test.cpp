@@ -182,7 +182,7 @@ int main() {
 
     check(!ACPI::inspect_rsdp(nullptr, info), "reject null RSDP pointer");
 
-    test_sdt_and_root_tables();
+    test_sdt_and_root_tables();\n    test_madt();
 
     std::printf("ACPI host tests: %u failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
