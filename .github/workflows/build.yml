@@ -62,20 +62,8 @@ jobs:
         run: |
           ruby tools/release/test_release.rb
 
-      - name: Boot smoke test in QEMU
+      - name: Boot smoke test in QEMU across memory sizes
         run: |
-          set +e
-          timeout 15s qemu-system-x86_64 \
-            -machine q35 \
-            -m 512M \
-            -cdrom build/universeOS.iso \
-            -boot d \
-            -display none \
-            -serial stdio \
-            -monitor none \
-            -no-reboot \
-            -no-shutdown > build/qemu-serial.log 2>&1
-          qemu_status=$?
           set -e
           required_markers=(
             "UNIVERSEOS: CPU discovery self-test passed"
@@ -85,14 +73,30 @@ jobs:
             "UNIVERSEOS: kernel heap self-test passed"
             "UNIVERSEOS_BOOT_OK"
           )
-          for marker in "${required_markers[@]}"; do
-            if ! grep -Fq "$marker" build/qemu-serial.log; then
-              cat build/qemu-serial.log
-              echo "ERROR: Required boot marker missing: $marker (QEMU exit code: $qemu_status)."
-              exit 1
-            fi
+          for memory_mb in 128 512 2048; do
+            log="build/qemu-serial-${memory_mb}m.log"
+            set +e
+            timeout 15s qemu-system-x86_64 \
+              -machine q35 \
+              -m "${memory_mb}M" \
+              -cdrom build/universeOS.iso \
+              -boot d \
+              -display none \
+              -serial stdio \
+              -monitor none \
+              -no-reboot \
+              -no-shutdown > "${log}" 2>&1
+            qemu_status=$?
+            set -e
+            for marker in "${required_markers[@]}"; do
+              if ! grep -Fq "${marker}" "${log}"; then
+                cat "${log}"
+                echo "ERROR: Required boot marker missing at ${memory_mb} MiB: ${marker} (QEMU exit code: ${qemu_status})."
+                exit 1
+              fi
+            done
+            echo "QEMU boot and subsystem self-tests passed with ${memory_mb} MiB RAM."
           done
-          echo "QEMU observed all required UniverseOS subsystem test markers."
 
       - name: Upload UniverseOS ISO
         uses: actions/upload-artifact@v4
