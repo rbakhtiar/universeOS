@@ -154,11 +154,88 @@ namespace Graphics {
         if (!fb || !fb->address || fb->bpp != 32)
             return false;
 
+        if (fb->width == 0 || fb->height == 0 ||
+            fb->width > 0x7FFFFFFFULL ||
+            fb->height > 0x7FFFFFFFULL ||
+            fb->pitch < fb->width * sizeof(uint32_t) ||
+            (fb->pitch % sizeof(uint32_t)) != 0)
+            return false;
+
+        const auto valid_channel = [](uint8_t bits, uint8_t shift) {
+            return bits > 0 && bits <= 8 && shift < 32 &&
+                   static_cast<uint16_t>(bits) + shift <= 32;
+        };
+        if (!valid_channel(fb->red_mask_size, fb->red_mask_shift) ||
+            !valid_channel(fb->green_mask_size, fb->green_mask_shift) ||
+            !valid_channel(fb->blue_mask_size, fb->blue_mask_shift))
+            return false;
+
+        const auto channel_mask = [](uint8_t bits, uint8_t shift) {
+            return ((1U << bits) - 1U) << shift;
+        };
+        const uint32_t red_mask =
+            channel_mask(fb->red_mask_size, fb->red_mask_shift);
+        const uint32_t green_mask =
+            channel_mask(fb->green_mask_size, fb->green_mask_shift);
+        const uint32_t blue_mask =
+            channel_mask(fb->blue_mask_size, fb->blue_mask_shift);
+        if ((red_mask & green_mask) != 0 ||
+            (red_mask & blue_mask) != 0 ||
+            (green_mask & blue_mask) != 0)
+            return false;
+
         width = fb->width;
         height = fb->height;
         pitch = fb->pitch;
 
         return true;
+    }
+
+    // Convert canonical 0xRRGGBB colors to the channel layout supplied by
+    // Limine. The decoder keeps save-under buffers in the same canonical
+    // format, so cursor and window restores remain correct on RGB or BGR.
+    static uint32_t pack_channel(uint8_t value, uint8_t bits, uint8_t shift) {
+        if (bits == 8)
+            return static_cast<uint32_t>(value) << shift;
+
+        const uint32_t maximum = (1U << bits) - 1U;
+        const uint32_t scaled = static_cast<uint32_t>(
+            (static_cast<uint64_t>(value) * maximum + 127U) / 255U
+        );
+        return scaled << shift;
+    }
+
+    static uint8_t unpack_channel(uint32_t value, uint8_t bits, uint8_t shift) {
+        if (bits == 8)
+            return static_cast<uint8_t>((value >> shift) & 0xFFU);
+
+        const uint32_t maximum = (1U << bits) - 1U;
+        const uint32_t channel = (value >> shift) & maximum;
+        return static_cast<uint8_t>(
+            (static_cast<uint64_t>(channel) * 255U + maximum / 2U) / maximum
+        );
+    }
+
+    static uint32_t native_color(uint32_t color) {
+        return pack_channel((color >> 16) & 0xFF,
+                            fb->red_mask_size, fb->red_mask_shift) |
+               pack_channel((color >> 8) & 0xFF,
+                            fb->green_mask_size, fb->green_mask_shift) |
+               pack_channel(color & 0xFF,
+                            fb->blue_mask_size, fb->blue_mask_shift);
+    }
+
+    static uint32_t canonical_color(uint32_t color) {
+        const uint32_t red = unpack_channel(
+            color, fb->red_mask_size, fb->red_mask_shift
+        );
+        const uint32_t green = unpack_channel(
+            color, fb->green_mask_size, fb->green_mask_shift
+        );
+        const uint32_t blue = unpack_channel(
+            color, fb->blue_mask_size, fb->blue_mask_shift
+        );
+        return (red << 16) | (green << 8) | blue;
     }
 
     static void pixel(int x, int y, uint32_t color) {
@@ -171,24 +248,45 @@ namespace Graphics {
         volatile uint32_t* buffer =
             static_cast<volatile uint32_t*>(fb->address);
 
-        buffer[(uint64_t)y * (pitch / 4) + (uint64_t)x] = color;
+        buffer[(uint64_t)y * (pitch / 4) + (uint64_t)x] =
+            native_color(color);
     }
 
     static void rect(int x, int y, int w, int h, uint32_t color) {
         if (!fb || w <= 0 || h <= 0)
             return;
 
-        int x1 = x < 0 ? 0 : x;
-        int y1 = y < 0 ? 0 : y;
-        int x2 = x + w;
-        int y2 = y + h;
+        // Widen before adding so hostile or malformed geometry cannot
+        // overflow signed int and turn a clipped rectangle into a huge draw.
+        const int64_t left = x;
+        const int64_t top = y;
+        const int64_t right = left + static_cast<int64_t>(w);
+        const int64_t bottom = top + static_cast<int64_t>(h);
 
-        if (x2 > (int)width) x2 = (int)width;
-        if (y2 > (int)height) y2 = (int)height;
+        const int64_t x1 = left < 0 ? 0 : left;
+        const int64_t y1 = top < 0 ? 0 : top;
+        const int64_t x2 = right > static_cast<int64_t>(width)
+            ? static_cast<int64_t>(width) : right;
+        const int64_t y2 = bottom > static_cast<int64_t>(height)
+            ? static_cast<int64_t>(height) : bottom;
 
-        for (int py = y1; py < y2; py++)
-            for (int px = x1; px < x2; px++)
-                pixel(px, py, color);
+        if (x1 >= x2 || y1 >= y2)
+            return;
+
+        volatile uint32_t* buffer =
+            static_cast<volatile uint32_t*>(fb->address);
+        const uint32_t native = native_color(color);
+        const uint64_t stride = pitch / sizeof(uint32_t);
+
+        // Convert the color once per rectangle and write contiguous scanline
+        // spans directly, avoiding a per-pixel conversion and bounds check.
+        for (int64_t py = y1; py < y2; ++py) {
+            volatile uint32_t* row =
+                buffer + static_cast<uint64_t>(py) * stride +
+                static_cast<uint64_t>(x1);
+            for (int64_t px = x1; px < x2; ++px)
+                *row++ = native;
+        }
     }
 
     static uint32_t read_pixel(int x, int y) {
@@ -199,7 +297,9 @@ namespace Graphics {
         volatile const uint32_t* buffer =
             static_cast<volatile const uint32_t*>(fb->address);
 
-        return buffer[(uint64_t)y * (pitch / 4) + (uint64_t)x];
+        return canonical_color(
+            buffer[(uint64_t)y * (pitch / 4) + (uint64_t)x]
+        );
     }
 
     static void gradient_v(
@@ -358,58 +458,62 @@ namespace PS2 {
         return false;
     }
 
-    static bool wait_output() {
-        for (int i = 0; i < 100000; i++) {
-            if (inb(STATUS) & 1)
-                return true;
-            cpu_pause();
+    static bool command(uint8_t value) {
+        if (!wait_input())
+            return false;
+        outb(COMMAND, value);
+        return true;
+    }
+
+    // Send one auxiliary-device command, validate its ACK, and retry only
+    // when the device explicitly requests a resend.
+    static bool mouse_write(uint8_t value) {
+        for (int retry = 0; retry < 3; ++retry) {
+            if (!wait_input())
+                return false;
+            outb(COMMAND, 0xD4);
+
+            if (!wait_input())
+                return false;
+            outb(DATA, value);
+
+            bool resend = false;
+            for (int attempt = 0; attempt < 100000; ++attempt) {
+                const uint8_t status = inb(STATUS);
+                if (!(status & 1)) {
+                    cpu_pause();
+                    continue;
+                }
+
+                const uint8_t response = inb(DATA);
+                // Ignore a pending keyboard byte; only the auxiliary device
+                // is allowed to acknowledge the mouse command.
+                if (!(status & 0x20))
+                    continue;
+
+                if (response == 0xFA)
+                    return true;
+                if (response == 0xFE) {
+                    resend = true;
+                    break;
+                }
+                return false;
+            }
+
+            if (!resend)
+                return false;
         }
         return false;
     }
 
-    static void command(uint8_t value) {
-        if (wait_input())
-            outb(COMMAND, value);
-    }
-
-    static void write(uint8_t value) {
-        if (wait_input())
-            outb(DATA, value);
-    }
-
-    static bool read(uint8_t& value) {
-        if (!wait_output())
-            return false;
-
-        value = inb(DATA);
-        return true;
-    }
-
-    static void mouse_write(uint8_t value) {
-        command(0xD4);
-        write(value);
-    }
-
     static bool initialize_mouse() {
-        command(0xA8);
-
-        mouse_write(0xF5);
-        uint8_t response;
-
-        if (!read(response))
+        // Keep the auxiliary port disabled while preparing the device.
+        if (!command(0xA7) || !command(0xA8))
             return false;
 
-        mouse_write(0xF6);
-
-        if (!read(response))
-            return false;
-
-        mouse_write(0xF4);
-
-        if (!read(response))
-            return false;
-
-        return true;
+        return mouse_write(0xF5) && // Disable reporting during setup.
+               mouse_write(0xF6) && // Restore standard defaults.
+               mouse_write(0xF4);   // Enable data reporting.
     }
 }
 
@@ -417,7 +521,10 @@ namespace PS2 {
 
 namespace Keyboard {
 
-    static bool shift = false;
+    // Track both physical Shift keys independently. Releasing one Shift
+    // must not cancel the other while it is still held.
+    static bool left_shift = false;
+    static bool right_shift = false;
     static bool caps = false;
     static bool extended = false;
 
@@ -447,6 +554,7 @@ namespace Keyboard {
         if (code >= 128)
             return 0;
 
+        const bool shift = left_shift || right_shift;
         char c = shift ? shifted[code] : normal[code];
 
         if (caps && c >= 'a' && c <= 'z')
@@ -471,8 +579,13 @@ namespace Keyboard {
         bool released = (code & 0x80) != 0;
         uint8_t key = code & 0x7F;
 
-        if (key == 0x2A || key == 0x36) {
-            shift = !released;
+        if (key == 0x2A) {
+            left_shift = !released;
+            return 0;
+        }
+
+        if (key == 0x36) {
+            right_shift = !released;
             return 0;
         }
 
@@ -564,28 +677,32 @@ namespace Mouse {
 
 namespace Cursor {
 
-    constexpr int WIDTH = 14;
-    constexpr int HEIGHT = 18;
+    constexpr int WIDTH = 16;
+    constexpr int HEIGHT = 20;
 
+    // Crisp arrow pointer: dark outline, warm-white fill and a restrained
+    // gold edge. The tip is the hot spot at the upper-left.
     static const char* const shape[HEIGHT] = {
-        "B.............",
-        "BB............",
-        "BWB...........",
-        "BWWB..........",
-        "BWWWB.........",
-        "BWWWWB........",
-        "BWWWWWB.......",
-        "BWWWWGWB......",
-        "BWWWWWWB......",
-        "BWWWWWWWB.....",
-        "BWWWWWWWWB....",
-        "BWWWWWWWWWB...",
-        "BWWWWBBBBBB...",
-        "BWWB..........",
-        "BB.BB.........",
-        "B...BB........",
-        ".....BB.......",
-        "......B......."
+        "B...............",
+        "BB..............",
+        "BWB.............",
+        "BWWB............",
+        "BWWWB...........",
+        "BWWWWB..........",
+        "BWWWWWB.........",
+        "BWWWWWWB........",
+        "BWWWWWWGB.......",
+        "BWWWWWWWWB......",
+        "BWWWWWWWWWB.....",
+        "BWWWWBBBBBBBB...",
+        "BWWB..B.........",
+        "BB.BB...........",
+        "B...BB..........",
+        "....BB..........",
+        ".....BB.........",
+        "......BB........",
+        ".......BB.......",
+        "........B......."
     };
 
     static uint32_t saved[HEIGHT][WIDTH] = {};
@@ -1076,25 +1193,44 @@ namespace Desktop {
 
 static void poll_input() {
     bool pointer_needs_redraw = false;
+    bool mouse_motion_pending = false;
 
-    for (;;) {
-        uint8_t status = inb(PS2::STATUS);
+    // Bound each pass so a noisy or malfunctioning device cannot starve the
+    // rest of the kernel's main loop.
+    for (int budget = 0; budget < 64; ++budget) {
+        const uint8_t status = inb(PS2::STATUS);
         if (!(status & 1))
             break;
 
-        uint8_t value = inb(PS2::DATA);
+        const uint8_t value = inb(PS2::DATA);
 
         if (status & 0x20) {
+            const bool old_left = Mouse::left;
+            const bool old_right = Mouse::right;
+            const bool old_middle = Mouse::middle;
+
             if (Mouse::process(value)) {
                 if (!pointer_needs_redraw) {
                     Cursor::erase();
                     pointer_needs_redraw = true;
                 }
 
-                Desktop::mouse_event();
+                const bool button_changed =
+                    old_left != Mouse::left ||
+                    old_right != Mouse::right ||
+                    old_middle != Mouse::middle;
+
+                // Preserve press/release edges immediately, but coalesce
+                // ordinary motion into one window update per polling pass.
+                if (button_changed) {
+                    Desktop::mouse_event();
+                    mouse_motion_pending = false;
+                } else {
+                    mouse_motion_pending = true;
+                }
             }
         } else {
-            char c = Keyboard::process(value);
+            const char c = Keyboard::process(value);
 
             if (c) {
                 if (!pointer_needs_redraw) {
@@ -1106,6 +1242,9 @@ static void poll_input() {
             }
         }
     }
+
+    if (mouse_motion_pending)
+        Desktop::mouse_event();
 
     if (pointer_needs_redraw)
         Cursor::draw();
@@ -1151,7 +1290,11 @@ extern "C" void kernel_main() {
     Desktop::initialize();
     Mouse::initialize_position();
 
-    PS2::initialize_mouse();
+    if (PS2::initialize_mouse()) {
+        Serial::print("UNIVERSEOS: PS/2 mouse initialized\n");
+    } else {
+        Serial::print("UNIVERSEOS: PS/2 mouse unavailable; continuing without mouse input\n");
+    }
 
     Serial::print("UNIVERSEOS_BOOT_OK\n");
 

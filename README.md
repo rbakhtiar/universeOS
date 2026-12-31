@@ -10,10 +10,15 @@ The current kernel includes:
 
 - Limine-based x86-64 boot entry and a freestanding C++20 kernel.
 - Framebuffer initialization and a basic graphical desktop/window demonstration.
-- Basic PS/2 keyboard and mouse polling.
+- Basic PS/2 keyboard and mouse polling. Left and right Shift modifiers are tracked independently.
 - A conventional arrow pointer with a dark outline and restrained gold detail.
-- Save-under pointer rendering: ordinary mouse movement updates only the cursor rectangle, not the full screen.
-- Window save-under rendering: window dragging and text/focus changes repaint the window region rather than flashing the whole desktop.
+- A 16 × 20 arrow pointer with save-under rendering; ordinary mouse movement updates only the pointer rectangle.
+- Window save-under rendering with coalesced motion updates, so a batch of mouse packets does not repeatedly repaint the window.
+- PS/2 mouse initialization that checks device acknowledgements and retries explicit resend requests.
+- Bounded input polling, preventing a continuously busy controller from monopolizing the kernel loop.
+- Framebuffer channel conversion based on the masks reported by Limine, rather than assuming one fixed RGB/BGR byte order.
+- Framebuffer rectangle fills clip using widened coordinates, reject overlapping channel masks, and convert each fill color once per scanline operation.
+- Release manifests are checked for safe artifact names and well-formed SHA-256 digests before integrity verification.
 - A dark navy and muted-gold desktop palette with a small raven mark in the top bar.
 - A small `no_std` Rust helper component.
 - A Limine memory-map-backed physical page-frame allocator (4 KiB frames, bitmap-managed, up to 32 GiB address range).
@@ -55,7 +60,7 @@ git clone https://github.com/limine-bootloader/limine.git --branch=v8.x-binary -
 make -C limine-binary
 ```
 
-Build and verify UniverseOS:
+Build and verify UniverseOS directly:
 
 ```sh
 make clean
@@ -63,6 +68,22 @@ make
 ```
 
 The generated ISO is `build/universeOS.iso`. The default `make` target runs the `verify` target after building the image.
+
+To run the complete release wrapper, including dependency checks, ISO packaging, SHA-256 manifest generation and integrity verification:
+
+```sh
+bash scripts/build.sh
+```
+
+The release wrapper uses the same GCC/G++/NASM/Rust toolchain as the Makefile and writes the verified ISO and manifest to `dist/`.
+
+Run the release-manifest regression tests independently:
+
+```sh
+ruby tools/release/test_release.rb
+```
+
+These tests verify that a valid release passes, while a modified ISO, path-traversal artifact name, or malformed SHA-256 value is rejected.
 
 ## Run in QEMU
 

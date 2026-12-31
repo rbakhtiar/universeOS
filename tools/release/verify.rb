@@ -32,9 +32,21 @@ abort "Wrong operating system." unless
 abort "Unsupported architecture." unless
   manifest["architecture"] == "x86_64"
 
+artifact_name = manifest["artifact"]
+abort "Invalid artifact name." unless
+  artifact_name.is_a?(String) &&
+  !artifact_name.empty? &&
+  File.basename(artifact_name) == artifact_name &&
+  !artifact_name.include?("\\")
+
+expected_hash = manifest["sha256"]
+abort "Invalid SHA-256 value." unless
+  expected_hash.is_a?(String) &&
+  expected_hash.match?(/\A[0-9a-f]{64}\z/i)
+
 artifact = File.join(
   File.dirname(manifest_path),
-  manifest["artifact"]
+  artifact_name
 )
 
 abort "Artifact missing." unless File.file?(artifact)
@@ -47,7 +59,7 @@ abort "Size mismatch." unless
 actual_hash = Digest::SHA256.file(artifact).hexdigest
 
 abort "SHA-256 mismatch." unless
-  actual_hash == manifest["sha256"]
+  actual_hash == expected_hash.downcase
 
 puts "UNIVERSEOS RELEASE VERIFIED"
 puts "Version: #{manifest['version']}"
