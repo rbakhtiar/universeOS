@@ -1,5 +1,5 @@
 #include "heap.hpp"
-#include "vmm.hpp"
+#include "arch/x86_64/vmm.hpp"
 #include "pmm.hpp"
 
 namespace {
