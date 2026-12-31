@@ -98,7 +98,7 @@ $(CPU_OBJ): $(CPU_SRC) kernel/arch/x86_64/cpu.hpp | $(BUILD)
 $(IDT_OBJ): $(IDT_SRC) kernel/arch/x86_64/idt.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(IDT_SRC) -o $(IDT_OBJ)
 
-$(VMM_OBJ): $(VMM_SRC) kernel/arch/x86_64/vmm.hpp kernel/pmm.hpp $(LIMINE_HEADER) | $(BUILD)
+$(VMM_OBJ): $(VMM_SRC) kernel/arch/x86_64/vmm.hpp kernel/arch/x86_64/cpu.hpp kernel/pmm.hpp $(LIMINE_HEADER) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(VMM_SRC) -o $(VMM_OBJ)
 
 $(HEAP_OBJ): $(HEAP_SRC) kernel/mm/heap.hpp kernel/arch/x86_64/vmm.hpp kernel/pmm.hpp | $(BUILD)
