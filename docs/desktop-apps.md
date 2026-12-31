@@ -62,3 +62,23 @@ not yet implemented.
   disk-backed filesystem or bitmap decoder.
 - Clock layout spacing was improved and large clock digits use an explicit
   top-to-bottom glyph bit order.
+
+
+## Custom wallpaper files
+
+UniverseOS now requests wallpaper modules from Limine and includes three
+sample image files in the boot ISO. The Files app lists these boot-provided
+images alongside the built-in themes. Selecting one decodes and displays it
+as the desktop background.
+
+- Supported format: plain-text Netpbm PPM (`P3`).
+- Maximum image size: 256 × 256 pixels.
+- Maximum file size: 1 MiB.
+- Up to four wallpaper modules are listed.
+- To add an image, place a `.ppm` P3 file in `boot/wallpapers/`, add a
+  matching `module_path: boot():/boot/wallpapers/NAME.ppm` line under the
+  UniverseOS entry in `boot/limine.conf`, then rebuild the ISO.
+
+This is a boot-time file picker: it can choose files packaged in the ISO.
+It does not yet browse a USB drive or a writable disk filesystem. JPEG and
+PNG decoding are not implemented.

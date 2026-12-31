@@ -179,6 +179,8 @@ $(ISO): $(KERNEL) boot/limine.conf
 
 	cp $(KERNEL) $(ISO_ROOT)/boot/kernel.elf
 	cp boot/limine.conf $(ISO_ROOT)/boot/limine/limine.conf
+	mkdir -p $(ISO_ROOT)/boot/wallpapers
+	cp boot/wallpapers/*.ppm $(ISO_ROOT)/boot/wallpapers/
 
 	cp $(LIMINE_DIR)/limine-bios.sys \
 		$(ISO_ROOT)/boot/limine/
