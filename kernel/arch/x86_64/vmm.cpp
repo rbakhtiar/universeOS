@@ -46,7 +46,11 @@ uint64_t* table_pointer(uint64_t entry) {
     return static_cast<uint64_t*>(physical_pointer(entry & ADDRESS_MASK));
 }
 
-uint64_t* ensure_child(uint64_t* parent, uint16_t index, bool user) {
+uint64_t* ensure_child(uint64_t* parent, uint16_t index, bool user,
+                        uint64_t* created_frame = nullptr) {
+    if (created_frame)
+        *created_frame = 0;
+
     uint64_t entry = parent[index];
     if (entry & ENTRY_PRESENT) {
         if (entry & ENTRY_HUGE)
@@ -69,7 +73,23 @@ uint64_t* ensure_child(uint64_t* parent, uint16_t index, bool user) {
     parent[index] = (frame & ADDRESS_MASK) | TABLE_FLAGS |
                     (user ? ENTRY_USER : 0);
     asm volatile("mfence" : : : "memory");
+    if (created_frame)
+        *created_frame = frame;
     return child;
+}
+
+// Release a page-table page created by the current map_page transaction.
+// Callers serialize page-table updates; existing tables are never rolled back.
+void rollback_child(uint64_t* parent, uint16_t index, uint64_t frame) {
+    if (frame == 0)
+        return;
+    const uint64_t entry = parent[index];
+    if (!(entry & ENTRY_PRESENT) || (entry & ADDRESS_MASK) != frame)
+        return;
+    if (PhysicalMemory::free_page(frame)) {
+        parent[index] = 0;
+        asm volatile("mfence" : : : "memory");
+    }
 }
 
 bool walk(uint64_t virtual_address, uint64_t*& pml4e,
@@ -173,15 +193,33 @@ bool map_page(uint64_t virtual_address, uint64_t physical_address, uint64_t flag
     const uint16_t i1 = (virtual_address >> 12) & 0x1FF;
 
     const bool user = (flags & PAGE_USER) != 0;
-    auto* pdpt = ensure_child(root_table, i4, user);
-    if (!pdpt) return false;
-    auto* pd = ensure_child(pdpt, i3, user);
-    if (!pd) return false;
-    auto* pt = ensure_child(pd, i2, user);
-    if (!pt) return false;
+    uint64_t created_pdp = 0;
+    uint64_t created_pd = 0;
+    uint64_t created_pt = 0;
 
-    if (pt[i1] & ENTRY_PRESENT)
+    auto* pdpt = ensure_child(root_table, i4, user, &created_pdp);
+    if (!pdpt)
         return false;
+
+    auto* pd = ensure_child(pdpt, i3, user, &created_pd);
+    if (!pd) {
+        rollback_child(root_table, i4, created_pdp);
+        return false;
+    }
+
+    auto* pt = ensure_child(pd, i2, user, &created_pt);
+    if (!pt) {
+        rollback_child(pdpt, i3, created_pd);
+        rollback_child(root_table, i4, created_pdp);
+        return false;
+    }
+
+    if (pt[i1] & ENTRY_PRESENT) {
+        rollback_child(pd, i2, created_pt);
+        rollback_child(pdpt, i3, created_pd);
+        rollback_child(root_table, i4, created_pdp);
+        return false;
+    }
 
     uint64_t entry_flags = ENTRY_PRESENT;
     if (flags & PAGE_WRITABLE) entry_flags |= ENTRY_WRITABLE;
