@@ -60,6 +60,14 @@ jobs:
             tools/pmm_host_test.cpp -o build/pmm_host_test
           build/pmm_host_test
 
+      - name: Run host-side ACPI RSDP parser tests
+        run: |
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror \
+            -Ikernel \
+            tools/acpi_host_test.cpp kernel/arch/x86_64/acpi.cpp \
+            -o build/acpi_host_test
+          build/acpi_host_test
+
       - name: Verify kernel and ISO
         run: |
           make verify
@@ -78,6 +86,7 @@ jobs:
           set -e
           required_markers=(
             "UNIVERSEOS: CPU discovery self-test passed"
+            "UNIVERSEOS: ACPI RSDP validated revision="
             "UNIVERSEOS: exception IDT installed"
             "UNIVERSEOS: physical memory self-test passed"
             "UNIVERSEOS: virtual memory self-test passed"

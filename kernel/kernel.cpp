@@ -8,6 +8,7 @@
 #include "arch/x86_64/vmm.hpp"
 #include "mm/heap.hpp"
 #include "arch/x86_64/timer.hpp"
+#include "arch/x86_64/acpi.hpp"
 
 // ============================================================
 // UNIVERSEOS KERNEL
@@ -49,6 +50,18 @@ static volatile struct limine_memmap_request memory_map_request = {
         0x0a82e883a194f07b,
         0x67cf3d9d378a806f,
         0xe304acdfc50c3c62
+    },
+    .revision = 0
+};
+
+// Request the firmware ACPI Root System Description Pointer (RSDP).
+USED SECTION(".limine_requests")
+static volatile struct limine_rsdp_request rsdp_request = {
+    .id = {
+        0xc7b1dd30df4c8b88,
+        0x0a82e883a194f07b,
+        0xc5e77b6b397e7b43,
+        0x27637845accdcf3c
     },
     .revision = 0
 };
@@ -1325,6 +1338,8 @@ extern "C" void kernel_main() {
         halt_forever();
     }
     Serial::print("UNIVERSEOS: exception IDT installed\n");
+
+
     const CPU::Information& cpu = CPU::information();
     Serial::print("UNIVERSEOS: CPU vendor=");
     Serial::print(cpu.vendor);
@@ -1384,6 +1399,49 @@ extern "C" void kernel_main() {
         halt_forever();
     }
     Serial::print("UNIVERSEOS: virtual memory self-test passed\n");
+
+    // Base revision 3 returns a physical RSDP address. ACPI reclaimable
+    // memory is not guaranteed to be covered by Limine's HHDM, so map the two pages containing the bounded (<= 4 KiB) RSDP read-only at a
+    // reserved kernel virtual address. Keep this tiny mapping for later ACPI work.
+    if (rsdp_request.response && rsdp_request.response->address) {
+        constexpr uint64_t ACPI_RSDP_VA = 0x0000500000000000ULL;
+        const uint64_t rsdp_physical = static_cast<uint64_t>(
+            reinterpret_cast<uintptr_t>(rsdp_request.response->address));
+        const uint64_t page_base = rsdp_physical & ~(VirtualMemory::PAGE_SIZE - 1);
+        const uint64_t page_offset = rsdp_physical & (VirtualMemory::PAGE_SIZE - 1);
+        bool first_mapped = false;
+        bool second_mapped = false;
+
+        if (page_base <= UINT64_MAX - VirtualMemory::PAGE_SIZE) {
+            first_mapped = VirtualMemory::map_page(
+                ACPI_RSDP_VA, page_base, VirtualMemory::PAGE_PRESENT);
+            if (first_mapped) {
+                second_mapped = VirtualMemory::map_page(
+                    ACPI_RSDP_VA + VirtualMemory::PAGE_SIZE,
+                    page_base + VirtualMemory::PAGE_SIZE,
+                    VirtualMemory::PAGE_PRESENT);
+            }
+        }
+
+        if (first_mapped && second_mapped) {
+            const auto* rsdp_virtual = reinterpret_cast<const void*>(
+                ACPI_RSDP_VA + page_offset);
+            ACPI::RsdpInfo firmware_acpi{};
+            if (ACPI::inspect_rsdp(rsdp_virtual, firmware_acpi)) {
+                Serial::print("UNIVERSEOS: ACPI RSDP validated revision=");
+                Serial::print_u64(firmware_acpi.revision);
+                Serial::print(firmware_acpi.has_xsdt
+                    ? " XSDT available\n" : " RSDT available\n");
+            } else {
+                Serial::print("UNIVERSEOS: ACPI RSDP present but invalid\n");
+            }
+        } else {
+            Serial::print("UNIVERSEOS: ACPI RSDP temporary mapping failed\n");
+        }
+
+    } else {
+        Serial::print("UNIVERSEOS: ACPI RSDP unavailable from bootloader\n");
+    }
 
     if (!KernelHeap::initialize()) {
         Serial::print("UNIVERSEOS: kernel heap initialization failed\n");
