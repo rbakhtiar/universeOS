@@ -15,15 +15,12 @@ static Registers cpuid(uint32_t leaf, uint32_t subleaf = 0) {
 static Information info{};
 static bool ready = false;
 
-static void copy_vendor(char* out, const Registers& one,
-                        const Registers& two, const Registers& three) {
+static void copy_vendor(char* out, const Registers& one) {
     const uint32_t words[3] = {one.b, one.d, one.c};
     for (unsigned w = 0; w < 3; ++w)
         for (unsigned n = 0; n < 4; ++n)
             out[w * 4 + n] = static_cast<char>(words[w] >> (n * 8));
     out[12] = '\0';
-    (void)two;
-    (void)three;
 }
 }
 
@@ -31,7 +28,7 @@ bool initialize() {
     info = {};
     const Registers root = cpuid(0);
     info.max_basic_leaf = root.a;
-    copy_vendor(info.vendor, root, root, root);
+    copy_vendor(info.vendor, root);
 
     const Registers ext_root = cpuid(0x80000000);
     info.max_extended_leaf = ext_root.a;
@@ -75,13 +72,15 @@ bool initialize() {
     }
 
     if (info.max_extended_leaf >= 0x80000004) {
-        uint32_t* words = reinterpret_cast<uint32_t*>(info.brand);
+        const uint32_t unused = 0;
+        (void)unused;
         for (uint32_t leaf = 0; leaf < 3; ++leaf) {
             const Registers brand = cpuid(0x80000002 + leaf);
-            words[leaf * 4 + 0] = brand.a;
-            words[leaf * 4 + 1] = brand.b;
-            words[leaf * 4 + 2] = brand.c;
-            words[leaf * 4 + 3] = brand.d;
+            const uint32_t words[4] = {brand.a, brand.b, brand.c, brand.d};
+            for (uint32_t word = 0; word < 4; ++word)
+                for (uint32_t byte = 0; byte < 4; ++byte)
+                    info.brand[leaf * 16 + word * 4 + byte] =
+                        static_cast<char>(words[word] >> (byte * 8));
         }
         info.brand[48] = '\0';
     } else {
