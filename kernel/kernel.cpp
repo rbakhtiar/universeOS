@@ -1190,16 +1190,16 @@ namespace Desktop {
                 if(file_view_open&&inside(mx,my,wx+15,wy+94,WW-30,34)){file_view_open=false;redraw_window_layer();return;}
                 if(!file_view_open)for(int i=0;i<7;++i)if(inside(mx,my,wx+20,wy+96+i*31,WW-40,27)){
                     selected_file=i;
-                    if(i>=4){wallpaper=static_cast<uint8_t>(i-4);set_status("WALLPAPER APPLIED");}
-                    else file_view_open=true;
-                    redraw_window_layer();return;
+                    if(i>=4){wallpaper=static_cast<uint8_t>(i-4);set_status("WALLPAPER APPLIED");render();}
+                    else {file_view_open=true;redraw_window_layer();}
+                    return;
                 }
             } else if(active_app==App::Notepad&&inside(mx,my,wx+WW-108,wy+42,86,30)) {
                 save_note();redraw_window_layer();return;
             } else if(active_app==App::Settings) {
-                if(inside(mx,my,wx+20,wy+103,WW-40,38)){wallpaper=0;set_status("AURORA WALLPAPER");redraw_window_layer();return;}
-                if(inside(mx,my,wx+20,wy+151,WW-40,38)){wallpaper=1;set_status("MIDNIGHT WALLPAPER");redraw_window_layer();return;}
-                if(inside(mx,my,wx+20,wy+199,WW-40,38)){wallpaper=2;set_status("EMBER WALLPAPER");redraw_window_layer();return;}
+                if(inside(mx,my,wx+20,wy+103,WW-40,38)){wallpaper=0;set_status("AURORA WALLPAPER");render();return;}
+                if(inside(mx,my,wx+20,wy+151,WW-40,38)){wallpaper=1;set_status("MIDNIGHT WALLPAPER");render();return;}
+                if(inside(mx,my,wx+20,wy+199,WW-40,38)){wallpaper=2;set_status("EMBER WALLPAPER");render();return;}
                 if(inside(mx,my,wx+20,wy+258,WW-40,42)){launch(App::Files);set_status("SELECT A .WALL FILE");redraw_window_layer();return;}
             } else if(active_app==App::Terminal) input_focused=inside(mx,my,wx+15,wy+125,WW-30,50);
             else input_focused=inside(mx,my,wx,wy,WW,WH);
