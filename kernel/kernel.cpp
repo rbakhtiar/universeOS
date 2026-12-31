@@ -1365,6 +1365,8 @@ static bool discover_and_initialize_apic(
 
 extern "C" void kernel_main() {
 
+    // Keep external interrupts disabled until the kernel has configured its controllers.
+    asm volatile("cli" : : : "memory");
     Serial::initialize();
     Serial::print("UNIVERSEOS: kernel entry\n");
 
