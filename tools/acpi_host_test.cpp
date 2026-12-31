@@ -136,6 +136,38 @@ void test_sdt_and_root_tables() {
           "reject null physical address in root table");
 }
 
+
+void test_madt() {
+    std::array<std::uint8_t, 64> b{};
+    std::memcpy(b.data(), "APIC", 4);
+    b[4] = 64; b[36] = 0x00; b[37] = 0xF0; b[38] = 0xFE; b[40] = 1;
+    b[44] = 0; b[45] = 8;             // processor LAPIC
+    b[52] = 1; b[53] = 12; b[54] = 2; // IOAPIC
+    b[56] = 0x00; b[57] = 0x10; b[58] = 0x00; b[59] = 0xF0;
+    b[60] = 0;                         // GSI base
+    b[9] = 0;
+    std::uint8_t sum = 0; for (auto v : b) sum = static_cast<std::uint8_t>(sum + v);
+    b[9] = static_cast<std::uint8_t>(0u - sum);
+    ACPI::MadtInfo info{};
+    check(ACPI::inspect_madt(b.data(), b.size(), info), "accept valid MADT with LAPIC and IOAPIC records");
+    check(info.local_apic_address == 0xFEE00000 && info.flags == 1 &&
+          info.processor_local_apic_count == 1 && info.io_apic_count == 1,
+          "decode MADT fixed header and topology counts");
+    check(info.io_apics[0].id == 2 && info.io_apics[0].physical_address == 0xF0001000,
+          "decode I/O APIC ID and MMIO physical address");
+    auto bad = b; bad[45] = 0;
+    bad[9] = 0; sum = 0; for (auto v : bad) sum = static_cast<std::uint8_t>(sum + v);
+    bad[9] = static_cast<std::uint8_t>(0u - sum);
+    check(!ACPI::inspect_madt(bad.data(), bad.size(), info), "reject zero-length MADT record");
+    bad = b; bad[45] = 0xFF;
+    bad[9] = 0; sum = 0; for (auto v : bad) sum = static_cast<std::uint8_t>(sum + v);
+    bad[9] = static_cast<std::uint8_t>(0u - sum);
+    check(!ACPI::inspect_madt(bad.data(), bad.size(), info), "reject MADT record extending beyond table");
+    bad = b; bad[9] ^= 1;
+    check(!ACPI::inspect_madt(bad.data(), bad.size(), info), "reject MADT with invalid checksum");
+    check(!ACPI::inspect_madt(b.data(), 43, info), "reject truncated MADT fixed header");
+}
+
 }
 
 int main() {
@@ -182,7 +214,8 @@ int main() {
 
     check(!ACPI::inspect_rsdp(nullptr, info), "reject null RSDP pointer");
 
-    test_sdt_and_root_tables();\n    test_madt();
+    test_sdt_and_root_tables();
+    test_madt();
 
     std::printf("ACPI host tests: %u failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
