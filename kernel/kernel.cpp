@@ -1346,6 +1346,13 @@ extern "C" void kernel_main() {
         halt_forever();
     }
     Serial::print("UNIVERSEOS: CPU discovery self-test passed\n");
+    if (!IDT::initialize()) {
+        Serial::print("UNIVERSEOS: IDT initialization failed\n");
+        halt_forever();
+    }
+    Serial::print("UNIVERSEOS: exception IDT installed\n");
+
+
     if (rsdp_request.response && rsdp_request.response->address &&
         hhdm_request.response) {
         // Base revision 3 makes the RSDP address physical. Convert it through
@@ -1369,14 +1376,7 @@ extern "C" void kernel_main() {
         }
     } else {
         Serial::print("UNIVERSEOS: ACPI RSDP or HHDM unavailable from bootloader\\n");
-    }
-
-    if (!IDT::initialize()) {
-        Serial::print("UNIVERSEOS: IDT initialization failed\n");
-        halt_forever();
-    }
-    Serial::print("UNIVERSEOS: exception IDT installed\n");
-    const CPU::Information& cpu = CPU::information();
+    }    const CPU::Information& cpu = CPU::information();
     Serial::print("UNIVERSEOS: CPU vendor=");
     Serial::print(cpu.vendor);
     Serial::print(" family=");
