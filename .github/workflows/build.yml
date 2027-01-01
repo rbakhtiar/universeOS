@@ -113,6 +113,8 @@ jobs:
               -machine q35 \
               -m "${memory_mb}M" \
               -cdrom build/universeOS.iso \
+              -drive file=build/virtio-test.img,if=none,format=raw,id=vd0 \
+              -device virtio-blk-pci,drive=vd0 \
               -boot d \
               -display none \
               -serial stdio \
