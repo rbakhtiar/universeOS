@@ -24,7 +24,11 @@ The repository currently documents and tests a Limine-bootable x86-64 kernel in 
 - [ ] Add SMP support, including appropriate locking and TLB shootdowns.
 - [ ] Develop user-mode processes, system calls, and address-space isolation.
 - [ ] Improve heap allocation beyond page-granular allocation.
-- [ ] Implement persistent storage and filesystem support.
+- [ ] Define a block-device API and host-side bounds/error tests.
+- [ ] Implement a VirtIO block driver and validate sector I/O in QEMU using disposable disk images.
+- [ ] Add bounds-checked GPT partition discovery.
+- [ ] Implement a documented filesystem format and a VFS interface.
+- [ ] Integrate Files and Notepad only after storage tests pass, including reboot-persistence and corruption tests.
 - [ ] Add USB support and device drivers.
 - [ ] Add network interfaces and networking protocols.
 - [ ] Expand ACPI support and power-management behavior.
