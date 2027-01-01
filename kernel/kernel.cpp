@@ -513,6 +513,30 @@ namespace Graphics {
         }
     }
 
+    // Clock text uses a dedicated vertical scanline path. The clock panel's
+    // enlarged digits are drawn bottom-up in the framebuffer font convention,
+    // then placed top-down on screen so the date and time stay upright.
+    static void clock_character(int x, int y, char c,
+                                uint32_t color, int scale = 1) {
+        const uint8_t* data = glyph(c);
+        for (int col = 0; col < 5; ++col) {
+            for (int row = 0; row < 7; ++row) {
+                if (data[col] & (1U << (6 - row)))
+                    rect(x + col * scale, y + row * scale,
+                         scale, scale, color);
+            }
+        }
+    }
+
+    static void clock_text(int x, int y, const char* value,
+                           uint32_t color, int scale = 1) {
+        if (!value) return;
+        for (size_t i = 0; value[i]; ++i) {
+            clock_character(x, y, value[i], color, scale);
+            x += 6 * scale;
+        }
+    }
+
     static void text(int x, int y, const char* value,
                      uint32_t color, int scale = 1) {
         if (!value)
@@ -934,6 +958,8 @@ namespace Desktop {
     static bool file_view_open = false;
     static uint64_t last_clock_second = UINT64_MAX;
     static uint8_t wallpaper = 0;
+    static bool clock_24_hour = true;
+    static bool date_day_first = false;
     static constexpr const char* FILE_NAMES[7] = {
         "README.TXT", "WELCOME.TXT", "SYSTEM.LOG", "NOTES.TXT",
         "AURORA.WALL", "MIDNIGHT.WALL", "EMBER.WALL"
@@ -1109,7 +1135,8 @@ namespace Desktop {
         return static_cast<uint8_t>((value & 0x0F) + ((value >> 4) * 10));
     }
     static void read_clock(char* time_out, size_t time_cap,
-                           char* date_out, size_t date_cap) {
+                           char* date_out, size_t date_cap,
+                           bool use24 = true, bool day_first = false) {
         uint8_t sec=0, min=0, hour=0, day=1, month=1, year=0, status_b=0;
         bool stable = false;
         for (int attempt = 0; attempt < 8; ++attempt) {
@@ -1136,20 +1163,45 @@ namespace Desktop {
             if (hour == 12) hour = 0;
             if (pm) hour = static_cast<uint8_t>(hour + 12);
         }
-        char tmp[9];
+        const uint8_t hour24 = hour;
+        if (!use24) {
+            const bool is_pm = hour24 >= 12;
+            hour = static_cast<uint8_t>(hour24 % 12);
+            if (hour == 0) hour = 12;
+        }
+        char tmp[16];
         size_t p=0;
         tmp[p++]=static_cast<char>('0'+hour/10); tmp[p++]=static_cast<char>('0'+hour%10);
         tmp[p++]=':'; tmp[p++]=static_cast<char>('0'+min/10); tmp[p++]=static_cast<char>('0'+min%10);
         tmp[p++]=':'; tmp[p++]=static_cast<char>('0'+sec/10); tmp[p++]=static_cast<char>('0'+sec%10);
+        if (!use24) {
+            tmp[p++]=' ';
+            tmp[p++]=(hour24 >= 12) ? 'P' : 'A';
+            tmp[p++]='M';
+        }
         tmp[p]=0; copy_text(time_out,time_cap,tmp);
         char date[16]; size_t d=0;
         const uint16_t full_year=static_cast<uint16_t>(2000+year);
-        date[d++]=static_cast<char>('0'+full_year/1000);
-        date[d++]=static_cast<char>('0'+(full_year/100)%10);
-        date[d++]=static_cast<char>('0'+(full_year/10)%10);
-        date[d++]=static_cast<char>('0'+full_year%10); date[d++]='-';
-        date[d++]=static_cast<char>('0'+month/10); date[d++]=static_cast<char>('0'+month%10); date[d++]='-';
-        date[d++]=static_cast<char>('0'+day/10); date[d++]=static_cast<char>('0'+day%10); date[d]=0;
+        if (day_first) {
+            date[d++]=static_cast<char>('0'+day/10);
+            date[d++]=static_cast<char>('0'+day%10); date[d++]='-';
+            date[d++]=static_cast<char>('0'+month/10);
+            date[d++]=static_cast<char>('0'+month%10); date[d++]='-';
+            date[d++]=static_cast<char>('0'+full_year/1000);
+            date[d++]=static_cast<char>('0'+(full_year/100)%10);
+            date[d++]=static_cast<char>('0'+(full_year/10)%10);
+            date[d++]=static_cast<char>('0'+full_year%10);
+        } else {
+            date[d++]=static_cast<char>('0'+full_year/1000);
+            date[d++]=static_cast<char>('0'+(full_year/100)%10);
+            date[d++]=static_cast<char>('0'+(full_year/10)%10);
+            date[d++]=static_cast<char>('0'+full_year%10); date[d++]='-';
+            date[d++]=static_cast<char>('0'+month/10);
+            date[d++]=static_cast<char>('0'+month%10); date[d++]='-';
+            date[d++]=static_cast<char>('0'+day/10);
+            date[d++]=static_cast<char>('0'+day%10);
+        }
+        date[d]=0;
         copy_text(date_out,date_cap,date);
     }
     static void draw_multiline(const char* value, int x, int y, int max_chars,
@@ -1335,35 +1387,41 @@ namespace Desktop {
     }
     static void draw_clock() {
         char time[16],date[20],uptime[24];
-        read_clock(time,sizeof(time),date,sizeof(date));
+        read_clock(time,sizeof(time),date,sizeof(date),clock_24_hour,date_day_first);
         number_text(Timer::ticks()/100,uptime,sizeof(uptime));
         Graphics::text(wx+20,wy+60,"System clock",Color::GOLD);
         Graphics::rect(wx+20,wy+91,WW-40,1,0x40516A);
-        Graphics::text(wx+45,wy+119,time,Color::WHITE,4);
-        Graphics::text(wx+45,wy+190,date,Color::MUTED,2);
+        Graphics::clock_text(wx+45,wy+119,time,Color::WHITE,4);
+        Graphics::clock_text(wx+45,wy+190,date,Color::MUTED,2);
         Graphics::text(wx+20,wy+253,"KERNEL UPTIME (SECONDS):",Color::MUTED);
         Graphics::text(wx+220,wy+278,uptime,Color::GOLD);
         Graphics::text(wx+20,wy+322,"TIME READ FROM CMOS REAL-TIME CLOCK",Color::MUTED);
     }
     static void draw_settings() {
-        Graphics::text(wx+20,wy+55,"Personalize your desktop",Color::GOLD);
-        Graphics::text(wx+20,wy+82,"APPEARANCE  /  WALLPAPER",Color::MUTED);
+        Graphics::text(wx+20,wy+52,"Personalize your desktop",Color::GOLD);
+        Graphics::text(wx+20,wy+76,"APPEARANCE  /  WALLPAPER",Color::MUTED);
         const char* names[3]={"AURORA - TEAL","MIDNIGHT - BLUE","EMBER - DUSK"};
         for(int i=0;i<3;++i){
-            const int y=wy+99+i*42;
-            Graphics::rect(wx+20,y,WW-40,34,i==wallpaper?0x30445A:0x17263A);
-            Graphics::outline(wx+20,y,WW-40,34,i==wallpaper?Color::GOLD:0x40516A);
-            Graphics::rect(wx+29,y+7,28,20,i==0?0x17616A:(i==1?0x273B68:0x9A4C48));
-            Graphics::text(wx+70,y+13,names[i],Color::WHITE);
-            if(i==wallpaper) Graphics::text(wx+WW-82,y+13,"ACTIVE",Color::GOLD);
+            const int y=wy+88+i*31;
+            Graphics::rect(wx+20,y,WW-40,27,i==wallpaper?0x30445A:0x17263A);
+            Graphics::outline(wx+20,y,WW-40,27,i==wallpaper?Color::GOLD:0x40516A);
+            Graphics::rect(wx+28,y+5,24,17,i==0?0x17616A:(i==1?0x273B68:0x9A4C48));
+            Graphics::text(wx+64,y+10,names[i],Color::WHITE);
+            if(i==wallpaper) Graphics::text(wx+WW-82,y+10,"ACTIVE",Color::GOLD);
         }
-        Graphics::rect(wx+20,wy+235,WW-40,34,0x24364B);
-        Graphics::outline(wx+20,wy+235,WW-40,34,Color::GOLD);
-        Graphics::text(wx+34,wy+248,"CHOOSE WALLPAPER FILE  >",Color::WHITE);
-        Graphics::text(wx+20,wy+276,"DEVICE INFORMATION",Color::MUTED);
-        Graphics::rect(wx+20,wy+292,WW-40,1,0x40516A);
-        Graphics::text(wx+28,wy+300,"UniverseOS  |  x86-64",Color::WHITE);
-        Graphics::text(wx+28,wy+315,"Framebuffer desktop  |  QEMU-ready",Color::MUTED);
+        Graphics::rect(wx+20,wy+187,WW-40,27,0x24364B);
+        Graphics::outline(wx+20,wy+187,WW-40,27,Color::GOLD);
+        Graphics::text(wx+32,wy+197,"CHOOSE WALLPAPER FILE  >",Color::WHITE);
+        Graphics::text(wx+20,wy+224,"CLOCK & DATE",Color::MUTED);
+        Graphics::rect(wx+20,wy+238,WW-40,30,0x17263A);
+        Graphics::outline(wx+20,wy+238,WW-40,30,0x40516A);
+        Graphics::text(wx+30,wy+250,"TIME FORMAT",Color::WHITE);
+        Graphics::text(wx+WW-112,wy+250,clock_24_hour?"24 HOUR":"12 HOUR",Color::GOLD);
+        Graphics::rect(wx+20,wy+273,WW-40,30,0x17263A);
+        Graphics::outline(wx+20,wy+273,WW-40,30,0x40516A);
+        Graphics::text(wx+30,wy+285,"DATE FORMAT",Color::WHITE);
+        Graphics::text(wx+WW-112,wy+285,date_day_first?"DD-MM-YYYY":"YYYY-MM-DD",Color::GOLD);
+        Graphics::text(wx+20,wy+311,"DEVICE: x86-64  |  FRAMEBUFFER DESKTOP",Color::MUTED);
     }
     static void save_note() {
         copy_text(saved_note,sizeof(saved_note),note_buffer);
@@ -1456,10 +1514,12 @@ namespace Desktop {
             } else if(active_app==App::Notepad&&inside(mx,my,wx+WW-108,wy+42,86,30)) {
                 save_note();redraw_window_layer();return;
             } else if(active_app==App::Settings) {
-                if(inside(mx,my,wx+20,wy+99,WW-40,34)){custom_wallpaper=false;wallpaper=0;set_status("AURORA WALLPAPER");render();return;}
-                if(inside(mx,my,wx+20,wy+141,WW-40,34)){custom_wallpaper=false;wallpaper=1;set_status("MIDNIGHT WALLPAPER");render();return;}
-                if(inside(mx,my,wx+20,wy+183,WW-40,34)){custom_wallpaper=false;wallpaper=2;set_status("EMBER WALLPAPER");render();return;}
-                if(inside(mx,my,wx+20,wy+235,WW-40,34)){launch(App::Files);set_status("SELECT A .WALL FILE");redraw_window_layer();return;}
+                if(inside(mx,my,wx+20,wy+88,WW-40,27)){custom_wallpaper=false;wallpaper=0;set_status("AURORA WALLPAPER");render();return;}
+                if(inside(mx,my,wx+20,wy+119,WW-40,27)){custom_wallpaper=false;wallpaper=1;set_status("MIDNIGHT WALLPAPER");render();return;}
+                if(inside(mx,my,wx+20,wy+150,WW-40,27)){custom_wallpaper=false;wallpaper=2;set_status("EMBER WALLPAPER");render();return;}
+                if(inside(mx,my,wx+20,wy+187,WW-40,27)){launch(App::Files);set_status("SELECT A .WALL FILE");redraw_window_layer();return;}
+                if(inside(mx,my,wx+20,wy+238,WW-40,30)){clock_24_hour=!clock_24_hour;set_status(clock_24_hour?"24-HOUR CLOCK":"12-HOUR CLOCK");redraw_window_layer();return;}
+                if(inside(mx,my,wx+20,wy+273,WW-40,30)){date_day_first=!date_day_first;set_status(date_day_first?"DAY-MONTH-YEAR":"YEAR-MONTH-DAY");redraw_window_layer();return;}
             } else if(active_app==App::Terminal) input_focused=inside(mx,my,wx+15,wy+125,WW-30,50);
             else input_focused=inside(mx,my,wx,wy,WW,WH);
         }
