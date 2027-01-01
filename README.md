@@ -9,7 +9,7 @@ UniverseOS is an early-stage x86-64 operating-system prototype developed by Rave
 The current kernel includes:
 
 - Limine-based x86-64 boot entry and a freestanding C++20 kernel.
-- Framebuffer initialization and a graphical desktop with a launcher, movable windows, and Files, Terminal, Clock and Notepad apps.
+- Framebuffer initialization and a graphical desktop with a launcher, movable windows, and Files, Terminal, Clock, Notepad and Settings apps.
 - A virtual in-memory file browser, command shell (`help`, `ls`, `clear`, `date`, `time`, `uptime`, `about`, `cat`, `echo`), CMOS real-time clock, and editable RAM-backed notes.
 - Basic PS/2 keyboard and mouse polling. Left and right Shift modifiers are tracked independently.
 - A conventional arrow pointer with a dark outline and restrained gold detail.
