@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <limine.h>
-#include "pmm.hpp"
+#include "pmm.hpp"\n#include "pci.hpp"
 #include "arch/x86_64/cpu.hpp"
 #include "arch/x86_64/idt.hpp"
 #include "arch/x86_64/vmm.hpp"
@@ -98,6 +98,20 @@ static inline void cpu_pause() {
 [[noreturn]] static void halt_forever() {
     asm volatile("cli" : : : "memory");
     for (;;) asm volatile("hlt");
+}
+
+static void report_pci_device(const PCI::Device& device) {
+    if (!PCI::is_virtio_block(device))
+        return;
+    Serial::print("UNIVERSEOS: VirtIO block PCI function found bus=");
+    Serial::print_u64(device.bus);
+    Serial::print(" slot=");
+    Serial::print_u64(device.slot);
+    Serial::print(" function=");
+    Serial::print_u64(device.function);
+    Serial::print(" device_id=");
+    Serial::print_u64(device.device_id);
+    Serial::print("\\n");
 }
 
 // ---------------- SERIAL DIAGNOSTICS ----------------
