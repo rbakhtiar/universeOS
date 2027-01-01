@@ -421,6 +421,24 @@ namespace Graphics {
             {0x61,0x51,0x49,0x45,0x43}
         };
 
+        // Dedicated lowercase glyphs improve readability and create a
+        // clear hierarchy between titles and sentence-case interface copy.
+        static const uint8_t lowercase[26][5] = {
+            {0x00,0x38,0x44,0x44,0x7C}, {0x7F,0x48,0x44,0x44,0x38},
+            {0x38,0x44,0x44,0x44,0x28}, {0x38,0x44,0x44,0x48,0x7F},
+            {0x38,0x54,0x54,0x54,0x18}, {0x08,0x7E,0x09,0x01,0x02},
+            {0x0C,0x52,0x52,0x52,0x3E}, {0x7F,0x08,0x04,0x04,0x78},
+            {0x00,0x44,0x7D,0x40,0x00}, {0x20,0x40,0x44,0x3D,0x00},
+            {0x7F,0x10,0x28,0x44,0x00}, {0x00,0x41,0x7F,0x40,0x00},
+            {0x7C,0x04,0x18,0x04,0x78}, {0x7C,0x08,0x04,0x04,0x78},
+            {0x38,0x44,0x44,0x44,0x38}, {0x7C,0x14,0x14,0x14,0x08},
+            {0x08,0x14,0x14,0x18,0x7C}, {0x7C,0x08,0x04,0x04,0x08},
+            {0x48,0x54,0x54,0x54,0x20}, {0x04,0x3F,0x44,0x40,0x20},
+            {0x3C,0x40,0x40,0x20,0x7C}, {0x1C,0x20,0x40,0x20,0x1C},
+            {0x3C,0x40,0x30,0x40,0x3C}, {0x44,0x28,0x10,0x28,0x44},
+            {0x0C,0x50,0x50,0x50,0x3C}, {0x44,0x64,0x54,0x4C,0x44}
+        };
+
         static const uint8_t numbers[10][5] = {
             {0x3E,0x45,0x49,0x51,0x3E},
             {0x00,0x21,0x7F,0x01,0x00},
@@ -441,9 +459,17 @@ namespace Graphics {
         static const uint8_t exclamation[5] = {0,0,0x5F,0,0};
         static const uint8_t slash[5] = {0x20,0x10,0x08,0x04,0x02};
         static const uint8_t comma[5] = {0,0x40,0x60,0,0};
+        static const uint8_t apostrophe[5] = {0,0x03,0x07,0,0};
+        static const uint8_t underscore[5] = {0x40,0x40,0x40,0x40,0x40};
+        static const uint8_t left_paren[5] = {0,0x1C,0x22,0x41,0};
+        static const uint8_t right_paren[5] = {0,0x41,0x22,0x1C,0};
+        static const uint8_t plus[5] = {0x08,0x08,0x3E,0x08,0x08};
+        static const uint8_t equals[5] = {0x14,0x14,0x14,0x14,0x14};
+        static const uint8_t greater[5] = {0x41,0x22,0x14,0x08,0};
+        static const uint8_t less[5] = {0,0x08,0x14,0x22,0x41};
 
         if (c >= 'a' && c <= 'z')
-            c -= 32;
+            return lowercase[c - 'a'];
 
         if (c >= 'A' && c <= 'Z')
             return letters[c - 'A'];
@@ -459,6 +485,14 @@ namespace Graphics {
             case '!': return exclamation;
             case '/': return slash;
             case ',': return comma;
+            case '\'': return apostrophe;
+            case '_': return underscore;
+            case '(': return left_paren;
+            case ')': return right_paren;
+            case '+': return plus;
+            case '=': return equals;
+            case '>': return greater;
+            case '<': return less;
             default: return blank;
         }
     }
@@ -1155,8 +1189,8 @@ namespace Desktop {
             case App::Terminal:return "TERMINAL";
             case App::Clock:return "CLOCK";
             case App::Notepad:return "NOTEPAD";
-            case App::Settings:return "DESKTOP SETTINGS";
-            default:return "UNIVERSEOS HOME";
+            case App::Settings:return "Desktop Settings";
+            default:return "UniverseOS Home";
         }
     }
     static void draw_background() {
@@ -1209,14 +1243,14 @@ namespace Desktop {
         Graphics::text(ix[0]+15,dock_y+31,"F",Color::GOLD);Graphics::text(ix[1]+15,dock_y+31,"T",Color::WHITE);Graphics::text(ix[2]+15,dock_y+31,"C",Color::WHITE);Graphics::text(ix[3]+15,dock_y+31,"N",Color::WHITE);Graphics::text(ix[4]+15,dock_y+31,"S",Color::GOLD);
     }
     static void draw_home() {
-        Graphics::text_shadow(wx+22,wy+55,"WELCOME TO UNIVERSEOS",Color::GOLD,2);
-        Graphics::text(wx+22,wy+100,"YOUR DESKTOP IS READY.",Color::WHITE);
-        Graphics::text(wx+22,wy+126,"OPEN AN APP FROM THE DOCK BELOW.",Color::MUTED);
+        Graphics::text_shadow(wx+22,wy+55,"Welcome to UniverseOS",Color::GOLD,2);
+        Graphics::text(wx+22,wy+100,"Your desktop is ready.",Color::WHITE);
+        Graphics::text(wx+22,wy+126,"Open an app from the dock below.",Color::MUTED);
         Graphics::rect(wx+20,wy+158,WW-40,1,0x40516A);
-        Graphics::text(wx+22,wy+184,"FILES  -  BROWSE SYSTEM FILES",Color::WHITE);
-        Graphics::text(wx+22,wy+210,"TERMINAL  -  RUN COMMANDS",Color::WHITE);
-        Graphics::text(wx+22,wy+236,"CLOCK  -  LIVE SYSTEM TIME",Color::WHITE);
-        Graphics::text(wx+22,wy+262,"NOTEPAD  -  WRITE AND SAVE NOTES",Color::WHITE);
+        Graphics::text(wx+22,wy+184,"Files  -  Browse system files",Color::WHITE);
+        Graphics::text(wx+22,wy+210,"Terminal  -  Run commands",Color::WHITE);
+        Graphics::text(wx+22,wy+236,"Clock  -  Live system time",Color::WHITE);
+        Graphics::text(wx+22,wy+262,"Notepad  -  Write and save notes",Color::WHITE);
         Graphics::text(wx+22,wy+310,"RAM-BASED DEMO FILES - NO DISK DRIVER YET",Color::GOLD);
     }
     static const char* file_content(int index) {
@@ -1229,8 +1263,8 @@ namespace Desktop {
         return saved_note_length ? saved_note : "NO SAVED NOTE YET.\nOPEN NOTEPAD TO WRITE ONE.";
     }
     static void draw_files() {
-        Graphics::text(wx+20,wy+55,"SYSTEM FILES",Color::GOLD);
-        Graphics::text(wx+20,wy+77,"SELECT A FILE - WALL FILES APPLY THEMES",Color::MUTED);
+        Graphics::text(wx+20,wy+55,"System files",Color::GOLD);
+        Graphics::text(wx+20,wy+77,"Select a file - wall files apply themes",Color::MUTED);
         if(file_view_open) {
             Graphics::rect(wx+18,wy+92,WW-36,1,0x40516A);
             Graphics::text(wx+22,wy+104,"BACKSPACE: BACK TO FILE LIST",Color::GOLD);
@@ -1273,9 +1307,9 @@ namespace Desktop {
         terminal_input[0]=0; terminal_length=0;
     }
     static void draw_terminal() {
-        Graphics::text(wx+20,wy+55,"UNIVERSE SHELL",Color::GOLD);
+        Graphics::text(wx+20,wy+55,"Universe Shell",Color::GOLD);
         Graphics::rect(wx+18,wy+78,WW-36,1,0x40516A);
-        Graphics::text(wx+22,wy+100,"UNIVERSEOS TERMINAL - TYPE HELP",Color::MUTED);
+        Graphics::text(wx+22,wy+100,"UniverseOS terminal - type help",Color::MUTED);
         Graphics::text(wx+22,wy+145,">",Color::GOLD);
         Graphics::text(wx+34,wy+145,terminal_input,Color::WHITE);
         Graphics::text(wx+22,wy+190,"OUTPUT:",Color::MUTED);
@@ -1286,7 +1320,7 @@ namespace Desktop {
         char time[16],date[20],uptime[24];
         read_clock(time,sizeof(time),date,sizeof(date));
         number_text(Timer::ticks()/100,uptime,sizeof(uptime));
-        Graphics::text(wx+20,wy+60,"SYSTEM CLOCK",Color::GOLD);
+        Graphics::text(wx+20,wy+60,"System clock",Color::GOLD);
         Graphics::rect(wx+20,wy+91,WW-40,1,0x40516A);
         Graphics::text(wx+45,wy+119,time,Color::WHITE,4);
         Graphics::text(wx+45,wy+190,date,Color::MUTED,2);
@@ -1295,7 +1329,7 @@ namespace Desktop {
         Graphics::text(wx+20,wy+322,"TIME READ FROM CMOS REAL-TIME CLOCK",Color::MUTED);
     }
     static void draw_settings() {
-        Graphics::text(wx+20,wy+55,"PERSONALIZE YOUR DESKTOP",Color::GOLD);
+        Graphics::text(wx+20,wy+55,"Personalize your desktop",Color::GOLD);
         Graphics::text(wx+20,wy+82,"SYSTEM WALLPAPERS",Color::MUTED);
         const char* names[3]={"AURORA - TEAL","MIDNIGHT - BLUE","EMBER - DUSK"};
         for(int i=0;i<3;++i){const int y=wy+103+i*48;Graphics::rect(wx+20,y,WW-40,38,i==wallpaper?0x30445A:0x17263A);Graphics::outline(wx+20,y,WW-40,38,i==wallpaper?Color::GOLD:0x40516A);Graphics::rect(wx+29,y+8,28,22,i==0?0x17616A:(i==1?0x273B68:0x9A4C48));Graphics::text(wx+70,y+14,names[i],Color::WHITE);if(i==wallpaper)Graphics::text(wx+WW-82,y+14,"ACTIVE",Color::GOLD);}
@@ -1308,14 +1342,14 @@ namespace Desktop {
         set_status("NOTE SAVED IN RAM");
     }
     static void draw_notepad() {
-        Graphics::text(wx+20,wy+55,"UNTITLED.TXT",Color::GOLD);
+        Graphics::text(wx+20,wy+55,"Untitled.txt",Color::GOLD);
         Graphics::rect(wx+WW-104,wy+45,78,24,0x27384D);
         Graphics::outline(wx+WW-104,wy+45,78,24,Color::GOLD);
         Graphics::text(wx+WW-91,wy+53,"SAVE",Color::WHITE);
         Graphics::rect(wx+18,wy+80,WW-36,WH-112,Color::INPUT);
         Graphics::outline(wx+18,wy+80,WW-36,WH-112,Color::MUTED);
         draw_multiline(note_buffer,wx+28,wy+94,78,18,Color::WHITE);
-        Graphics::text(wx+20,wy+322,"TYPE TO EDIT - SAVE STORES NOTE IN RAM",Color::MUTED);
+        Graphics::text(wx+20,wy+322,"Type to edit - save stores note in RAM",Color::MUTED);
     }
     static void draw_window() {
         if(!window_open)return;
