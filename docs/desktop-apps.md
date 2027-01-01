@@ -94,3 +94,8 @@ PNG decoding are not implemented.
 - Refined the application title bar with a larger gradient and shadowed title.
 - The current typeface remains the built-in 5×7 bitmap font; a scalable vector
   font or a full Unicode font renderer has not been added.
+
+
+## Typography and desktop visual refresh (2027-01-01)
+
+The built-in framebuffer font now includes dedicated lowercase glyphs and additional punctuation, allowing sentence-case interface copy instead of forcing all labels into uppercase. Desktop and window headings use a larger bitmap scale for clearer hierarchy. The home screen uses a framed welcome panel, accent rails, and separated app rows to improve grouping and readability. This remains a compact built-in bitmap renderer; scalable vector fonts, Unicode shaping, and font-file loading are not yet implemented.
