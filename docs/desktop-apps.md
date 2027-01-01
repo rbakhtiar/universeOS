@@ -99,3 +99,14 @@ PNG decoding are not implemented.
 ## Typography and desktop visual refresh (2027-01-01)
 
 The built-in framebuffer font now includes dedicated lowercase glyphs and additional punctuation, allowing sentence-case interface copy instead of forcing all labels into uppercase. Desktop and window headings use a larger bitmap scale for clearer hierarchy. The home screen uses a framed welcome panel, accent rails, and separated app rows to improve grouping and readability. This remains a compact built-in bitmap renderer; scalable vector fonts, Unicode shaping, and font-file loading are not yet implemented.
+
+
+## Settings app update (2027-01-01)
+
+The launcher application is named **Settings**. It currently provides three
+built-in wallpaper choices, a shortcut to the Files app for selecting packaged
+wallpaper images, and a small device-information panel identifying the
+x86-64 UniverseOS prototype. The information panel is descriptive; it does not
+yet expose configurable hardware, date/time, networking, or power controls.
+The clock text renderer now uses the same top-to-bottom glyph bit order at
+every text scale to prevent large clock text from being drawn upside down.
