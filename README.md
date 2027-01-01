@@ -152,6 +152,7 @@ Technical documentation:
 - [Memory management](docs/MEMORY_MANAGEMENT.md)
 - [Drivers](docs/DRIVERS.md)
 - [Filesystem status and plans](docs/FILESYSTEM.md)
+- [Persistent storage design and test plan](docs/STORAGE_DESIGN.md)
 - [Scheduler status and design](docs/SCHEDULER.md)
 - [Interrupts and exceptions](docs/INTERRUPTS.md)
 - [System calls](docs/SYSCALLS.md)
