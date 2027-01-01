@@ -73,3 +73,10 @@ A scheduler is not complete merely because multiple task structures exist. User 
 
 A feature should be marked implemented only when its code exists. Mark it verified only when the relevant automated tests pass and the tested configuration is recorded. QEMU testing does not prove physical-device compatibility. Do not use completion percentages without a defined, measured test basis.
 
+
+
+## Storage implementation progress
+
+- Added PCI configuration-mechanism-1 enumeration for x86-64 and classification of transitional/modern VirtIO block PCI IDs.
+- Added host-side tests for PCI presence and VirtIO block device-ID classification; run with `make pci-test`.
+- This is device discovery only. It does not yet configure PCI BARs, enable bus mastering, negotiate VirtIO features, allocate DMA-safe queues, or perform disk I/O.
