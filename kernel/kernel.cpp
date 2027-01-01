@@ -1243,15 +1243,29 @@ namespace Desktop {
         Graphics::text(ix[0]+15,dock_y+31,"F",Color::GOLD);Graphics::text(ix[1]+15,dock_y+31,"T",Color::WHITE);Graphics::text(ix[2]+15,dock_y+31,"C",Color::WHITE);Graphics::text(ix[3]+15,dock_y+31,"N",Color::WHITE);Graphics::text(ix[4]+15,dock_y+31,"S",Color::GOLD);
     }
     static void draw_home() {
-        Graphics::text_shadow(wx+22,wy+55,"Welcome to UniverseOS",Color::GOLD,2);
-        Graphics::text(wx+22,wy+100,"Your desktop is ready.",Color::WHITE);
-        Graphics::text(wx+22,wy+126,"Open an app from the dock below.",Color::MUTED);
-        Graphics::rect(wx+20,wy+158,WW-40,1,0x40516A);
-        Graphics::text(wx+22,wy+184,"Files  -  Browse system files",Color::WHITE);
-        Graphics::text(wx+22,wy+210,"Terminal  -  Run commands",Color::WHITE);
-        Graphics::text(wx+22,wy+236,"Clock  -  Live system time",Color::WHITE);
-        Graphics::text(wx+22,wy+262,"Notepad  -  Write and save notes",Color::WHITE);
-        Graphics::text(wx+22,wy+310,"RAM-BASED DEMO FILES - NO DISK DRIVER YET",Color::GOLD);
+        // A quiet hero panel anchors the desktop and separates the welcome
+        // message from the app shortcuts without adding visual clutter.
+        Graphics::gradient_v(wx+16,wy+48,WW-32,92,0x263A52,0x18283C);
+        Graphics::outline(wx+16,wy+48,WW-32,92,0x536A83);
+        Graphics::rect(wx+17,wy+49,3,90,Color::GOLD);
+        Graphics::text_shadow(wx+30,wy+64,"Welcome to UniverseOS",Color::GOLD,2);
+        Graphics::text(wx+30,wy+100,"Your desktop is ready.",Color::WHITE,2);
+        Graphics::text(wx+22,wy+158,"Open an app from the dock below.",Color::MUTED);
+        Graphics::rect(wx+20,wy+181,WW-40,1,0x40516A);
+        const char* labels[4] = {
+            "Files  -  Browse system files",
+            "Terminal  -  Run commands",
+            "Clock  -  Live system time",
+            "Notepad  -  Write and save notes"
+        };
+        const uint32_t accents[4] = {0xD6B36A,0x6EA6C8,0x80B8A2,0xB69BD6};
+        for (int i=0;i<4;++i) {
+            const int cy=wy+194+i*27;
+            Graphics::rect(wx+22,cy,WW-44,23,0x192A3E);
+            Graphics::rect(wx+22,cy,3,23,accents[i]);
+            Graphics::text(wx+34,cy+8,labels[i],Color::WHITE);
+        }
+        Graphics::text(wx+22,wy+310,"RAM-based demo files - no disk driver yet",Color::GOLD);
     }
     static const char* file_content(int index) {
         if(index==0) return "UNIVERSEOS\nX86-64 KERNEL PROTOTYPE\nBOOTED THROUGH LIMINE.\n";
@@ -1358,7 +1372,7 @@ namespace Desktop {
         Graphics::outline(wx,wy,WW,WH,0x40516A);
         Graphics::gradient_v(wx,wy,WW,36,0x344B68,0x1A2A40);
         Graphics::rect(wx,wy+35,WW,1,Color::GOLD);
-        Graphics::text_shadow(wx+14,wy+10,app_name(),Color::WHITE);
+        Graphics::text_shadow(wx+16,wy+9,app_name(),Color::WHITE,2);
         Graphics::rect(wx+WW-25,wy+8,12,12,Color::RED);
         switch(active_app) {
             case App::Files:draw_files();break;
