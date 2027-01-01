@@ -162,4 +162,10 @@ Technical documentation:
 - [Debugging](docs/DEBUGGING.md)
 - [Hardware support](docs/HARDWARE_SUPPORT.md)
 - [Frequently asked questions](docs/FAQ.md)
+- [Development status and verification levels](docs/DEVELOPMENT_STATUS.md)
+- [Boot troubleshooting](docs/BOOT_FAILURES.md)
+- [Memory map and address-space foundations](docs/MEMORY_MAP.md)
+- [Interrupt routing](docs/INTERRUPT_ROUTING.md)
+- [Release process](docs/RELEASE_PROCESS.md)
+- [Security model and limitations](docs/SECURITY_MODEL.md)
 
