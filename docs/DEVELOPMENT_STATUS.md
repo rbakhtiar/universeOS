@@ -52,3 +52,10 @@ A QEMU boot is not proof of physical-device compatibility, security, or producti
 ## Updating this page
 
 When changing a status, link the relevant implementation and test. Record the tested commit, QEMU version/configuration, and limitations. A design document or roadmap checkbox alone does not make a feature implemented.
+
+
+## PCI and VirtIO discovery update
+
+The kernel now contains a PCI configuration-mechanism-1 enumeration stage and reports recognized transitional (0x1001) or modern (0x1042) VirtIO block PCI functions during boot. Host-side classification tests are available through `make pci-test`.
+
+This is not a working VirtIO block driver. BAR mapping, PCI command-register setup, VirtIO capability parsing, feature negotiation, DMA queue setup, request completion, and QEMU disk read/write verification remain unimplemented.
