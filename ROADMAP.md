@@ -80,3 +80,5 @@ A feature should be marked implemented only when its code exists. Mark it verifi
 - Added PCI configuration-mechanism-1 enumeration for x86-64 and classification of transitional/modern VirtIO block PCI IDs.
 - Added host-side tests for PCI presence and VirtIO block device-ID classification; run with `make pci-test`.
 - This is device discovery only. It does not yet configure PCI BARs, enable bus mastering, negotiate VirtIO features, allocate DMA-safe queues, or perform disk I/O.
+
+The GitHub Actions workflow now compiles/runs the PCI classification and block-API host tests, attaches a disposable 16 MiB VirtIO block disk to each QEMU smoke-test run, and requires the kernel's VirtIO block discovery serial marker. This configuration has been committed but its workflow result has not yet been observed.
