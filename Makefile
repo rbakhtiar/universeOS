@@ -74,7 +74,7 @@ LDFLAGS := \
 	-Wl,-z,max-page-size=0x1000 \
 	-Wl,-T,kernel/linker.ld
 
-.PHONY: all clean iso check verify storage-test
+.PHONY: all clean iso check verify pci-test storage-test
 
 all: verify
 
@@ -96,7 +96,7 @@ $(LIMINE_HEADER): | $(INCLUDE)
 		-o "$@"; \
 	fi
 
-$(CPP_OBJ): $(CPP_SRC) kernel/mouse.hpp kernel/pmm.hpp kernel/arch/x86_64/cpu.hpp kernel/arch/x86_64/vmm.hpp kernel/mm/heap.hpp kernel/arch/x86_64/timer.hpp kernel/arch/x86_64/acpi.hpp kernel/arch/x86_64/apic.hpp $(LIMINE_HEADER) | $(BUILD)
+$(CPP_OBJ): $(CPP_SRC) kernel/pci.hpp kernel/mouse.hpp kernel/pmm.hpp kernel/arch/x86_64/cpu.hpp kernel/arch/x86_64/vmm.hpp kernel/mm/heap.hpp kernel/arch/x86_64/timer.hpp kernel/arch/x86_64/acpi.hpp kernel/arch/x86_64/apic.hpp $(LIMINE_HEADER) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $(CPP_SRC) -o $(CPP_OBJ)
 
 $(CPU_OBJ): $(CPU_SRC) kernel/arch/x86_64/cpu.hpp | $(BUILD)
@@ -212,7 +212,7 @@ $(ISO): $(KERNEL) boot/limine.conf
 	@echo "===================================="
 	@echo "ISO: $(ISO)"
 
-storage-test: | $(BUILD)
+pci-test: | $(BUILD)\n\t$(CXX) -std=c++20 -O2 -Wall -Wextra -Werror tools/pci_test.cpp -o $(BUILD)/pci_test\n\t$(BUILD)/pci_test\n\nstorage-test: | $(BUILD)
 	$(CXX) -std=c++20 -O2 -Wall -Wextra -Werror tools/storage_block_test.cpp -o $(BUILD)/storage_block_test
 	$(BUILD)/storage_block_test
 
