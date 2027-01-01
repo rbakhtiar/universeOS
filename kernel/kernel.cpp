@@ -1250,6 +1250,8 @@ namespace Desktop {
     }
     static void draw_background() {
         const int sw=(int)Graphics::width, sh=(int)Graphics::height;
+        // Deep-space wallpaper with layered aurora ribbons and a restrained
+        // constellation pattern. All drawing stays inside the framebuffer.
         if(custom_wallpaper && decoded_width && decoded_height) {
             for(int y=0;y<sh;++y) {
                 const uint32_t sy=static_cast<uint32_t>((static_cast<uint64_t>(y)*decoded_height)/sh);
@@ -1259,68 +1261,94 @@ namespace Desktop {
                 }
             }
         } else {
-            if (wallpaper == 1) Graphics::gradient_v(0,0,sw,sh,0x18243D,0x070B15);
-            else if (wallpaper == 2) Graphics::gradient_v(0,0,sw,sh,0x49263B,0x11101E);
-            else Graphics::gradient_v(0,0,sw,sh,0x123A43,0x080D17);
-            if(wallpaper==0) Graphics::gradient_v(sw/5,sh/5,sw*3/5,sh/3,0x174C50,0x10283A);
-            else if(wallpaper==1) Graphics::gradient_v(sw/8,sh/4,sw*3/4,sh/4,0x25385A,0x101B32);
-            else Graphics::gradient_v(sw/8,sh/4,sw*3/4,sh/4,0x713B43,0x2C2037);
+            if (wallpaper == 1) Graphics::gradient_v(0,0,sw,sh,0x182747,0x070B18);
+            else if (wallpaper == 2) Graphics::gradient_v(0,0,sw,sh,0x49253D,0x100D1B);
+            else Graphics::gradient_v(0,0,sw,sh,0x0D3440,0x080D1B);
+            const int band_x=sw/10, band_y=sh/7;
+            if(wallpaper==0) {
+                Graphics::gradient_v(band_x,band_y,sw*4/5,sh/3,0x17606A,0x10243B);
+                Graphics::gradient_v(sw/3,sh/3,sw/2,sh/4,0x1B4A58,0x101B32);
+            } else if(wallpaper==1) {
+                Graphics::gradient_v(band_x,band_y,sw*4/5,sh/3,0x293E70,0x101A35);
+                Graphics::gradient_v(sw/4,sh/3,sw*2/3,sh/4,0x26365C,0x10172B);
+            } else {
+                Graphics::gradient_v(band_x,band_y,sw*4/5,sh/3,0x7B3D50,0x2B203D);
+                Graphics::gradient_v(sw/4,sh/3,sw*2/3,sh/4,0x5A344B,0x1B182B);
+            }
         }
-        // Subtle ambient highlights and sparse stars give the wallpaper depth
-        // without introducing expensive per-pixel effects.
-        for (int i = 0; i < 28; ++i) {
-            const int sx = (i * 173 + 41) % (sw > 1 ? sw : 1);
-            const int sy = 48 + ((i * 97 + 23) % (sh > 100 ? sh - 100 : 1));
-            const uint32_t star = (i % 4 == 0) ? 0xD6C99F : 0x71839A;
-            Graphics::pixel(sx, sy, star);
-            if (i % 7 == 0) Graphics::pixel(sx + 1, sy, star);
+        // Fine highlights add depth without expensive per-pixel blending.
+        for (int i=0;i<42;++i) {
+            const int sx=(i*173+41)%(sw>1?sw:1);
+            const int sy=48+((i*97+23)%(sh>100?sh-100:1));
+            const uint32_t star=(i%4==0)?0xE5D5A7:0x829BB4;
+            Graphics::pixel(sx,sy,star);
+            if(i%7==0) Graphics::pixel(sx+1,sy,star);
         }
-        Graphics::gradient_v(0,0,sw,38,0x263B55,0x111B2A);
-        Graphics::rect(0,37,sw,1,0x9B8050);
-        Graphics::rect(0,38,sw,1,0x26364A);
-        draw_raven_mark(10,8);
-        Graphics::text_shadow(42,10,"UNIVERSEOS",Color::WHITE,2);
-        Graphics::text(sw-112,15,"SYSTEM",Color::GOLD);
-        Graphics::gradient_v(0,sh-64,sw,64,0x142237,0x080E18);
-        Graphics::rect(0,sh-64,sw,1,0x43536A);
-        const int dock_w=396, dock_x=(sw-dock_w)/2, dock_y=sh-54;
-        Graphics::gradient_v(dock_x,dock_y,dock_w,42,0x30445D,0x111C2B);
-        Graphics::outline(dock_x,dock_y,dock_w,42,0x687B91);
-        Graphics::rect(dock_x+1,dock_y+1,dock_w-2,1,Color::GOLD);
-        Graphics::rect(dock_x+2,dock_y+40,dock_w-4,1,0x070C14);
+        // Glass-like system bar.
+        Graphics::gradient_v(0,0,sw,40,0x263B52,0x111B2A);
+        Graphics::rect(0,39,sw,1,0xD0AE68);
+        draw_raven_mark(12,9);
+        Graphics::text_shadow(45,11,"UNIVERSEOS",Color::WHITE,2);
+        Graphics::text(sw/2-42,15,"WORKSPACE",0xAFC0D2);
+        Graphics::rect(sw-105,9,92,22,0x1B3040);
+        Graphics::outline(sw-105,9,92,22,0x526B7D);
+        Graphics::rect(sw-97,17,5,5,0x7ED5A7);
+        Graphics::text(sw-86,16,"ONLINE",0xD5E5E9);
+        // Bottom shelf and centered app dock.
+        Graphics::gradient_v(0,sh-65,sw,65,0x142237,0x080E18);
+        Graphics::rect(0,sh-65,sw,1,0x52647B);
+        const int dock_w=396,dock_x=(sw-dock_w)/2,dock_y=sh-56;
+        Graphics::gradient_v(dock_x,dock_y,dock_w,44,0x354C65,0x111D2D);
+        Graphics::outline(dock_x,dock_y,dock_w,44,0x71869D);
+        Graphics::rect(dock_x+2,dock_y+1,dock_w-4,1,0xE0C17D);
         const int ix[5]={dock_x+18,dock_x+94,dock_x+170,dock_x+246,dock_x+322};
-        for(int i=0;i<5;++i){Graphics::gradient_v(ix[i],dock_y+3,40,31,0x405671,0x192A40);Graphics::outline(ix[i],dock_y+3,40,31,0x74869B);}
-        Graphics::rect(ix[0]+8,dock_y+13,24,13,0xD6B36A);Graphics::rect(ix[0]+8,dock_y+10,11,5,0xE6C77E);Graphics::outline(ix[0]+8,dock_y+13,24,13,0xF3D99A);
-        Graphics::text(ix[1]+8,dock_y+12,">_",Color::WHITE,2);
-        Graphics::outline(ix[2]+10,dock_y+8,20,20,0xD8E0EA);Graphics::rect(ix[2]+19,dock_y+11,2,8,Color::GOLD);Graphics::rect(ix[2]+19,dock_y+18,7,2,Color::GOLD);
-        Graphics::rect(ix[3]+11,dock_y+8,19,22,0xE8EAF0);Graphics::rect(ix[3]+11,dock_y+8,4,22,Color::GOLD);for(int k=0;k<3;++k)Graphics::rect(ix[3]+18,dock_y+14+k*5,9,1,0x627187);
-        Graphics::outline(ix[4]+11,dock_y+9,18,18,Color::GOLD);Graphics::rect(ix[4]+17,dock_y+6,6,24,Color::GOLD);Graphics::rect(ix[4]+8,dock_y+15,24,6,Color::GOLD);Graphics::rect(ix[4]+16,dock_y+14,8,8,0x24364B);
-        Graphics::text(ix[0]+15,dock_y+31,"F",Color::GOLD);Graphics::text(ix[1]+15,dock_y+31,"T",Color::WHITE);Graphics::text(ix[2]+15,dock_y+31,"C",Color::WHITE);Graphics::text(ix[3]+15,dock_y+31,"N",Color::WHITE);Graphics::text(ix[4]+15,dock_y+31,"S",Color::GOLD);
+        for(int i=0;i<5;++i) {
+            Graphics::gradient_v(ix[i],dock_y+3,40,32,0x526B85,0x1B2D43);
+            Graphics::outline(ix[i],dock_y+3,40,32,0x8194A8);
+        }
+        // Files, terminal, clock, notes and settings icons.
+        Graphics::rect(ix[0]+8,dock_y+14,24,13,0xE0B965);
+        Graphics::rect(ix[0]+8,dock_y+10,12,6,0xF0D28D);
+        Graphics::outline(ix[0]+8,dock_y+14,24,13,0xF6DDA5);
+        Graphics::text(ix[1]+8,dock_y+12,">_",0xE5F0F7,2);
+        Graphics::outline(ix[2]+10,dock_y+8,20,20,0xE1EAF2);
+        Graphics::rect(ix[2]+19,dock_y+11,2,8,0xE4C477);
+        Graphics::rect(ix[2]+19,dock_y+18,7,2,0xE4C477);
+        Graphics::rect(ix[3]+11,dock_y+8,19,22,0xE8EDF4);
+        Graphics::rect(ix[3]+11,dock_y+8,4,22,0xD9B66E);
+        for(int k=0;k<3;++k) Graphics::rect(ix[3]+18,dock_y+14+k*5,9,1,0x64768B);
+        Graphics::outline(ix[4]+11,dock_y+9,18,18,0xE5C477);
+        Graphics::rect(ix[4]+17,dock_y+6,6,24,0xE5C477);
+        Graphics::rect(ix[4]+8,dock_y+15,24,6,0xE5C477);
+        Graphics::rect(ix[4]+16,dock_y+14,8,8,0x263A50);
+        const int labels_x[5]={ix[0]+15,ix[1]+15,ix[2]+15,ix[3]+15,ix[4]+15};
+        const char* labels[5]={"F","T","C","N","S"};
+        for(int i=0;i<5;++i) Graphics::text(labels_x[i],dock_y+32,labels[i],i==0||i==4?0xF0D18A:0xEAF1F7);
     }
     static void draw_home() {
-        // A quiet hero panel anchors the desktop and separates the welcome
-        // message from the app shortcuts without adding visual clutter.
-        Graphics::gradient_v(wx+16,wy+48,WW-32,92,0x263A52,0x18283C);
-        Graphics::outline(wx+16,wy+48,WW-32,92,0x536A83);
-        Graphics::rect(wx+17,wy+49,3,90,Color::GOLD);
-        Graphics::text_shadow(wx+30,wy+64,"Welcome to UniverseOS",Color::GOLD,2);
-        Graphics::text(wx+30,wy+100,"Your desktop is ready.",Color::WHITE,2);
-        Graphics::text(wx+22,wy+158,"Open an app from the dock below.",Color::MUTED);
-        Graphics::rect(wx+20,wy+181,WW-40,1,0x40516A);
-        const char* labels[4] = {
-            "Files  -  Browse system files",
-            "Terminal  -  Run commands",
-            "Clock  -  Live system time",
-            "Notepad  -  Write and save notes"
+        // Welcome dashboard: a large hero, system status and app launch guide.
+        Graphics::gradient_v(wx+16,wy+48,WW-32,104,0x29465B,0x15283C);
+        Graphics::outline(wx+16,wy+48,WW-32,104,0x637F94);
+        Graphics::rect(wx+17,wy+49,4,102,0xE2BD72);
+        Graphics::text_shadow(wx+31,wy+64,"WELCOME TO UNIVERSEOS",0xF0D18A,2);
+        Graphics::text(wx+31,wy+101,"A new space for your work.",0xE6EDF5,2);
+        Graphics::text(wx+31,wy+130,"Explore your desktop and system tools.",0xB9C9D8);
+        Graphics::text(wx+22,wy+169,"YOUR WORKSPACE",0xA9BBCD);
+        const char* labels[4]={
+            "FILES       Browse files and wallpapers",
+            "TERMINAL    Run built-in shell commands",
+            "CLOCK       View live time and date",
+            "NOTEPAD     Write and save a quick note"
         };
-        const uint32_t accents[4] = {0xD6B36A,0x6EA6C8,0x80B8A2,0xB69BD6};
-        for (int i=0;i<4;++i) {
-            const int cy=wy+194+i*27;
-            Graphics::rect(wx+22,cy,WW-44,23,0x192A3E);
-            Graphics::rect(wx+22,cy,3,23,accents[i]);
-            Graphics::text(wx+34,cy+8,labels[i],Color::WHITE);
+        const uint32_t accents[4]={0xE0B96D,0x77B9D5,0x80C5A8,0xB9A0E2};
+        for(int i=0;i<4;++i) {
+            const int cy=wy+185+i*29;
+            Graphics::gradient_v(wx+22,cy,WW-44,25,0x20354A,0x17283B);
+            Graphics::outline(wx+22,cy,WW-44,25,0x3E566D);
+            Graphics::rect(wx+23,cy+1,3,23,accents[i]);
+            Graphics::text(wx+35,cy+9,labels[i],0xE5EDF5);
         }
-        Graphics::text(wx+22,wy+310,"RAM-based demo files - no disk driver yet",Color::GOLD);
+        Graphics::text(wx+22,wy+309,"TIP: OPEN SETTINGS TO PERSONALIZE YOUR DESKTOP",0xE1C27D);
     }
     static const char* file_content(int index) {
         if(index==0) return "UNIVERSEOS\nX86-64 KERNEL PROTOTYPE\nBOOTED THROUGH LIMINE.\n";
@@ -1440,13 +1468,19 @@ namespace Desktop {
     }
     static void draw_window() {
         if(!window_open)return;
-        Graphics::rect(wx+5,wy+5,WW,WH,Color::SHADOW);
-        Graphics::gradient_v(wx,wy,WW,WH,0x172539,0x0D1522);
-        Graphics::outline(wx,wy,WW,WH,0x40516A);
-        Graphics::gradient_v(wx,wy,WW,36,0x344B68,0x1A2A40);
-        Graphics::rect(wx,wy+35,WW,1,Color::GOLD);
-        Graphics::text_shadow(wx+16,wy+9,app_name(),Color::WHITE,2);
-        Graphics::rect(wx+WW-25,wy+8,12,12,Color::RED);
+        // Layered frame, slim accent rail and cleaner title strip.
+        Graphics::rect(wx+7,wy+8,WW,WH,0x030812);
+        Graphics::rect(wx+4,wy+4,WW,WH,0x09111E);
+        Graphics::gradient_v(wx,wy,WW,WH,0x1C2D42,0x0C1523);
+        Graphics::outline(wx,wy,WW,WH,0x6A8095);
+        Graphics::gradient_v(wx,wy,WW,38,0x405B76,0x22364D);
+        Graphics::rect(wx,wy+37,WW,2,0xD7B46F);
+        Graphics::rect(wx+1,wy+1,WW-2,1,0x91A8B8);
+        Graphics::text_shadow(wx+17,wy+11,app_name(),0xF1F5FA,2);
+        // Window controls.
+        Graphics::rect(wx+WW-31,wy+9,20,20,0x8C4853);
+        Graphics::outline(wx+WW-31,wy+9,20,20,0xD78A8D);
+        Graphics::rect(wx+WW-25,wy+15,8,2,0xFFF0EF);
         switch(active_app) {
             case App::Files:draw_files();break;
             case App::Terminal:draw_terminal();break;
@@ -1455,7 +1489,8 @@ namespace Desktop {
             case App::Settings:draw_settings();break;
             default:draw_home();break;
         }
-        Graphics::text(wx+20,wy+WH-18,status,Color::GOLD);
+        Graphics::rect(wx+16,wy+WH-25,WW-32,1,0x354A60);
+        Graphics::text(wx+20,wy+WH-17,status,0xE4C477);
     }
     static constexpr int WINDOW_SAVE_W=WW+5, WINDOW_SAVE_H=WH+5;
     static uint32_t window_under[WINDOW_SAVE_H][WINDOW_SAVE_W]={};
