@@ -74,7 +74,7 @@ LDFLAGS := \
 	-Wl,-z,max-page-size=0x1000 \
 	-Wl,-T,kernel/linker.ld
 
-.PHONY: all clean iso check verify
+.PHONY: all clean iso check verify storage-test
 
 all: verify
 
@@ -211,6 +211,10 @@ $(ISO): $(KERNEL) boot/limine.conf
 	@echo "       UNIVERSEOS BUILD COMPLETE"
 	@echo "===================================="
 	@echo "ISO: $(ISO)"
+
+storage-test: | $(BUILD)
+	$(CXX) -std=c++20 -O2 -Wall -Wextra -Werror tools/storage_block_test.cpp -o $(BUILD)/storage_block_test
+	$(BUILD)/storage_block_test
 
 clean:
 	rm -rf $(BUILD)
