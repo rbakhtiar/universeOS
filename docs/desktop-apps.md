@@ -82,3 +82,15 @@ as the desktop background.
 This is a boot-time file picker: it can choose files packaged in the ISO.
 It does not yet browse a USB drive or a writable disk filesystem. JPEG and
 PNG decoding are not implemented.
+
+
+## Typography and visual refresh
+
+- Added a shadowed text helper for clearer contrast over gradients.
+- Increased the desktop brand wordmark to a larger bitmap scale.
+- Added sparse wallpaper star accents and refined the top system bar.
+- Refined dock contrast, outlines and spacing; updated click hit targets to match
+  the new icon positions.
+- Refined the application title bar with a larger gradient and shadowed title.
+- The current typeface remains the built-in 5×7 bitmap font; a scalable vector
+  font or a full Unicode font renderer has not been added.
