@@ -17,3 +17,5 @@ No versioned release has been declared here yet. Add dated entries when a releas
 - Added initial x86-64 PCI function enumeration and VirtIO block device-ID discovery, with host-side classification tests (`make pci-test`). No disk I/O driver is included yet.
 
 - Configured CI to attach a disposable VirtIO block disk in QEMU and check PCI discovery.
+
+- Refreshed UniverseOS desktop typography, wallpaper accents, system bar, dock styling and window title bar.
