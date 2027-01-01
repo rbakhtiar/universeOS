@@ -1321,9 +1321,9 @@ namespace Desktop {
         Graphics::rect(wx+5,wy+5,WW,WH,Color::SHADOW);
         Graphics::gradient_v(wx,wy,WW,WH,0x172539,0x0D1522);
         Graphics::outline(wx,wy,WW,WH,0x40516A);
-        Graphics::gradient_v(wx,wy,WW,32,0x2A3D55,0x1A293C);
-        Graphics::rect(wx,wy+31,WW,1,Color::GOLD);
-        Graphics::text(wx+13,wy+12,app_name(),Color::WHITE);
+        Graphics::gradient_v(wx,wy,WW,36,0x344B68,0x1A2A40);
+        Graphics::rect(wx,wy+35,WW,1,Color::GOLD);
+        Graphics::text_shadow(wx+14,wy+10,app_name(),Color::WHITE);
         Graphics::rect(wx+WW-25,wy+8,12,12,Color::RED);
         switch(active_app) {
             case App::Files:draw_files();break;
@@ -1367,12 +1367,12 @@ namespace Desktop {
         const int mx=Mouse::x,my=Mouse::y;
         const bool pressed=Mouse::left&&!left_was_down;
         left_was_down=Mouse::left;
-        const int dock_x=((int)Graphics::width-380)/2,dock_y=(int)Graphics::height-52;
-        if(pressed&&inside(mx,my,dock_x+12,dock_y+4,48,34)){launch(App::Files);return;}
-        if(pressed&&inside(mx,my,dock_x+84,dock_y+4,48,34)){launch(App::Terminal);return;}
-        if(pressed&&inside(mx,my,dock_x+156,dock_y+4,48,34)){launch(App::Clock);return;}
-        if(pressed&&inside(mx,my,dock_x+228,dock_y+4,48,34)){launch(App::Notepad);return;}
-        if(pressed&&inside(mx,my,dock_x+300,dock_y+4,48,34)){launch(App::Settings);return;}
+        const int dock_x=((int)Graphics::width-396)/2,dock_y=(int)Graphics::height-54;
+        if(pressed&&inside(mx,my,dock_x+12,dock_y+3,48,34)){launch(App::Files);return;}
+        if(pressed&&inside(mx,my,dock_x+90,dock_y+3,48,34)){launch(App::Terminal);return;}
+        if(pressed&&inside(mx,my,dock_x+166,dock_y+3,48,34)){launch(App::Clock);return;}
+        if(pressed&&inside(mx,my,dock_x+242,dock_y+3,48,34)){launch(App::Notepad);return;}
+        if(pressed&&inside(mx,my,dock_x+318,dock_y+3,48,34)){launch(App::Settings);return;}
         if(!window_open){if(!Mouse::left)dragging=false;return;}
         if(pressed) {
             if(inside(mx,my,wx+WW-29,wy+4,24,24)){close_window();return;}
