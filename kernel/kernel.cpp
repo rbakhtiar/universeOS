@@ -503,7 +503,10 @@ namespace Graphics {
 
         for (int col = 0; col < 5; col++) {
             for (int row = 0; row < 7; row++) {
-                if (data[col] & (1 << (scale >= 3 ? 6 - row : row)))
+                // Glyph bit zero is the top scanline at every size.
+                // Reversing the bit order for large text made the clock
+                // digits appear vertically upside down.
+                if (data[col] & (1 << row))
                     rect(x + col * scale, y + row * scale,
                          scale, scale, color);
             }
@@ -1189,7 +1192,7 @@ namespace Desktop {
             case App::Terminal:return "TERMINAL";
             case App::Clock:return "CLOCK";
             case App::Notepad:return "NOTEPAD";
-            case App::Settings:return "Desktop Settings";
+            case App::Settings:return "Settings";
             default:return "UniverseOS Home";
         }
     }
@@ -1344,11 +1347,23 @@ namespace Desktop {
     }
     static void draw_settings() {
         Graphics::text(wx+20,wy+55,"Personalize your desktop",Color::GOLD);
-        Graphics::text(wx+20,wy+82,"SYSTEM WALLPAPERS",Color::MUTED);
+        Graphics::text(wx+20,wy+82,"APPEARANCE  /  WALLPAPER",Color::MUTED);
         const char* names[3]={"AURORA - TEAL","MIDNIGHT - BLUE","EMBER - DUSK"};
-        for(int i=0;i<3;++i){const int y=wy+103+i*48;Graphics::rect(wx+20,y,WW-40,38,i==wallpaper?0x30445A:0x17263A);Graphics::outline(wx+20,y,WW-40,38,i==wallpaper?Color::GOLD:0x40516A);Graphics::rect(wx+29,y+8,28,22,i==0?0x17616A:(i==1?0x273B68:0x9A4C48));Graphics::text(wx+70,y+14,names[i],Color::WHITE);if(i==wallpaper)Graphics::text(wx+WW-82,y+14,"ACTIVE",Color::GOLD);}
-        Graphics::rect(wx+20,wy+258,WW-40,42,0x24364B);Graphics::outline(wx+20,wy+258,WW-40,42,Color::GOLD);Graphics::text(wx+34,wy+274,"CHOOSE FROM FILES  >",Color::WHITE);
-        Graphics::text(wx+20,wy+322,"BUILT-IN WALLPAPER FILES FOR NOW",Color::MUTED);
+        for(int i=0;i<3;++i){
+            const int y=wy+99+i*42;
+            Graphics::rect(wx+20,y,WW-40,34,i==wallpaper?0x30445A:0x17263A);
+            Graphics::outline(wx+20,y,WW-40,34,i==wallpaper?Color::GOLD:0x40516A);
+            Graphics::rect(wx+29,y+7,28,20,i==0?0x17616A:(i==1?0x273B68:0x9A4C48));
+            Graphics::text(wx+70,y+13,names[i],Color::WHITE);
+            if(i==wallpaper) Graphics::text(wx+WW-82,y+13,"ACTIVE",Color::GOLD);
+        }
+        Graphics::rect(wx+20,wy+235,WW-40,34,0x24364B);
+        Graphics::outline(wx+20,wy+235,WW-40,34,Color::GOLD);
+        Graphics::text(wx+34,wy+248,"CHOOSE WALLPAPER FILE  >",Color::WHITE);
+        Graphics::text(wx+20,wy+282,"DEVICE INFORMATION",Color::MUTED);
+        Graphics::rect(wx+20,wy+299,WW-40,1,0x40516A);
+        Graphics::text(wx+28,wy+309,"UniverseOS  |  x86-64",Color::WHITE);
+        Graphics::text(wx+28,wy+326,"Framebuffer desktop  |  QEMU-ready",Color::MUTED);
     }
     static void save_note() {
         copy_text(saved_note,sizeof(saved_note),note_buffer);
@@ -1441,10 +1456,10 @@ namespace Desktop {
             } else if(active_app==App::Notepad&&inside(mx,my,wx+WW-108,wy+42,86,30)) {
                 save_note();redraw_window_layer();return;
             } else if(active_app==App::Settings) {
-                if(inside(mx,my,wx+20,wy+103,WW-40,38)){custom_wallpaper=false;wallpaper=0;set_status("AURORA WALLPAPER");render();return;}
-                if(inside(mx,my,wx+20,wy+151,WW-40,38)){custom_wallpaper=false;wallpaper=1;set_status("MIDNIGHT WALLPAPER");render();return;}
-                if(inside(mx,my,wx+20,wy+199,WW-40,38)){custom_wallpaper=false;wallpaper=2;set_status("EMBER WALLPAPER");render();return;}
-                if(inside(mx,my,wx+20,wy+258,WW-40,42)){launch(App::Files);set_status("SELECT A .WALL FILE");redraw_window_layer();return;}
+                if(inside(mx,my,wx+20,wy+99,WW-40,34)){custom_wallpaper=false;wallpaper=0;set_status("AURORA WALLPAPER");render();return;}
+                if(inside(mx,my,wx+20,wy+141,WW-40,34)){custom_wallpaper=false;wallpaper=1;set_status("MIDNIGHT WALLPAPER");render();return;}
+                if(inside(mx,my,wx+20,wy+183,WW-40,34)){custom_wallpaper=false;wallpaper=2;set_status("EMBER WALLPAPER");render();return;}
+                if(inside(mx,my,wx+20,wy+235,WW-40,34)){launch(App::Files);set_status("SELECT A .WALL FILE");redraw_window_layer();return;}
             } else if(active_app==App::Terminal) input_focused=inside(mx,my,wx+15,wy+125,WW-30,50);
             else input_focused=inside(mx,my,wx,wy,WW,WH);
         }
