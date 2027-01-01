@@ -492,6 +492,28 @@ namespace Graphics {
             }
         }
     }
+
+    // Draw crisp bitmap text with a restrained offset shadow for contrast.
+    static void text_shadow(int x, int y, const char* value,
+                            uint32_t color, int scale = 1) {
+        text(x + 1, y + 2, value, 0x050A12, scale);
+        text(x, y, value, color, scale);
+    }
+
+    static int text_width(const char* value, int scale = 1) {
+        int current = 0;
+        int longest = 0;
+        if (!value || scale < 1) return 0;
+        for (size_t i = 0; value[i]; ++i) {
+            if (value[i] == '\n') {
+                if (current > longest) longest = current;
+                current = 0;
+            } else {
+                current += 6 * scale;
+            }
+        }
+        return current > longest ? current : longest;
+    }
 }
 
 // ---------------- PS/2 CONTROLLER ----------------
@@ -1154,18 +1176,30 @@ namespace Desktop {
             else if(wallpaper==1) Graphics::gradient_v(sw/8,sh/4,sw*3/4,sh/4,0x25385A,0x101B32);
             else Graphics::gradient_v(sw/8,sh/4,sw*3/4,sh/4,0x713B43,0x2C2037);
         }
-        Graphics::gradient_v(0,0,sw,36,0x22344A,0x111B2A);
-        Graphics::rect(0,35,sw,1,Color::GOLD);
-        draw_raven_mark(10,7);
-        Graphics::text(40,14,"UNIVERSEOS",Color::WHITE);
-        Graphics::text(sw-115,14,"SYSTEM",Color::MUTED);
-        Graphics::gradient_v(0,sh-62,sw,62,0x101A29,0x080E18);
-        const int dock_w=380, dock_x=(sw-dock_w)/2, dock_y=sh-52;
-        Graphics::gradient_v(dock_x,dock_y,dock_w,40,0x2A3B51,0x111C2B);
-        Graphics::outline(dock_x,dock_y,dock_w,40,0x52627A);
+        // Subtle ambient highlights and sparse stars give the wallpaper depth
+        // without introducing expensive per-pixel effects.
+        for (int i = 0; i < 28; ++i) {
+            const int sx = (i * 173 + 41) % (sw > 1 ? sw : 1);
+            const int sy = 48 + ((i * 97 + 23) % (sh > 100 ? sh - 100 : 1));
+            const uint32_t star = (i % 4 == 0) ? 0xD6C99F : 0x71839A;
+            Graphics::pixel(sx, sy, star);
+            if (i % 7 == 0) Graphics::pixel(sx + 1, sy, star);
+        }
+        Graphics::gradient_v(0,0,sw,38,0x263B55,0x111B2A);
+        Graphics::rect(0,37,sw,1,0x9B8050);
+        Graphics::rect(0,38,sw,1,0x26364A);
+        draw_raven_mark(10,8);
+        Graphics::text_shadow(42,10,"UNIVERSEOS",Color::WHITE,2);
+        Graphics::text(sw-112,15,"SYSTEM",Color::GOLD);
+        Graphics::gradient_v(0,sh-64,sw,64,0x142237,0x080E18);
+        Graphics::rect(0,sh-64,sw,1,0x43536A);
+        const int dock_w=396, dock_x=(sw-dock_w)/2, dock_y=sh-54;
+        Graphics::gradient_v(dock_x,dock_y,dock_w,42,0x30445D,0x111C2B);
+        Graphics::outline(dock_x,dock_y,dock_w,42,0x687B91);
         Graphics::rect(dock_x+1,dock_y+1,dock_w-2,1,Color::GOLD);
-        const int ix[5]={dock_x+16,dock_x+88,dock_x+160,dock_x+232,dock_x+304};
-        for(int i=0;i<5;++i){Graphics::gradient_v(ix[i],dock_y+4,40,30,0x354A63,0x1A2A3E);Graphics::outline(ix[i],dock_y+4,40,30,0x60728A);}
+        Graphics::rect(dock_x+2,dock_y+40,dock_w-4,1,0x070C14);
+        const int ix[5]={dock_x+18,dock_x+94,dock_x+170,dock_x+246,dock_x+322};
+        for(int i=0;i<5;++i){Graphics::gradient_v(ix[i],dock_y+3,40,31,0x405671,0x192A40);Graphics::outline(ix[i],dock_y+3,40,31,0x74869B);}
         Graphics::rect(ix[0]+8,dock_y+13,24,13,0xD6B36A);Graphics::rect(ix[0]+8,dock_y+10,11,5,0xE6C77E);Graphics::outline(ix[0]+8,dock_y+13,24,13,0xF3D99A);
         Graphics::text(ix[1]+8,dock_y+12,">_",Color::WHITE,2);
         Graphics::outline(ix[2]+10,dock_y+8,20,20,0xD8E0EA);Graphics::rect(ix[2]+19,dock_y+11,2,8,Color::GOLD);Graphics::rect(ix[2]+19,dock_y+18,7,2,Color::GOLD);
@@ -1174,7 +1208,7 @@ namespace Desktop {
         Graphics::text(ix[0]+15,dock_y+31,"F",Color::GOLD);Graphics::text(ix[1]+15,dock_y+31,"T",Color::WHITE);Graphics::text(ix[2]+15,dock_y+31,"C",Color::WHITE);Graphics::text(ix[3]+15,dock_y+31,"N",Color::WHITE);Graphics::text(ix[4]+15,dock_y+31,"S",Color::GOLD);
     }
     static void draw_home() {
-        Graphics::text(wx+22,wy+58,"WELCOME TO UNIVERSEOS",Color::GOLD,2);
+        Graphics::text_shadow(wx+22,wy+55,"WELCOME TO UNIVERSEOS",Color::GOLD,2);
         Graphics::text(wx+22,wy+100,"YOUR DESKTOP IS READY.",Color::WHITE);
         Graphics::text(wx+22,wy+126,"OPEN AN APP FROM THE DOCK BELOW.",Color::MUTED);
         Graphics::rect(wx+20,wy+158,WW-40,1,0x40516A);
