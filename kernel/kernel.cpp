@@ -1026,57 +1026,114 @@ namespace Desktop {
         while (n && i + 1 < cap) out[i++] = tmp[--n];
         out[i] = 0;
     }
+    // The emulator's CMOS RTC is UTC. UniverseOS currently presents the
+    // desktop's local civil time using the configured default UTC+05:00 zone.
+    // Keep the offset explicit so it can become a user-selectable setting later.
+    static constexpr int32_t LOCAL_UTC_OFFSET_MINUTES = 300;
+
     static uint8_t cmos_read(uint8_t reg) {
+        // Preserve the NMI-disable bit while selecting a CMOS register.
         const uint8_t previous = inb(0x70);
         outb(0x70, static_cast<uint8_t>((previous & 0x80) | (reg & 0x7F)));
-        return inb(0x71);
+        const uint8_t value = inb(0x71);
+        outb(0x70, previous);
+        return value;
     }
     static uint8_t from_bcd(uint8_t value) {
         return static_cast<uint8_t>((value & 0x0F) + ((value >> 4) * 10));
     }
-    static void read_clock(char* time_out, size_t time_cap,
-                           char* date_out, size_t date_cap) {
-        uint8_t sec=0, min=0, hour=0, day=1, month=1, year=0, status_b=0;
-        bool stable = false;
-        for (int attempt = 0; attempt < 8; ++attempt) {
-            if (cmos_read(0x0A) & 0x80) continue;
-            sec=cmos_read(0x00); min=cmos_read(0x02); hour=cmos_read(0x04);
-            day=cmos_read(0x07); month=cmos_read(0x08); year=cmos_read(0x09);
-            status_b=cmos_read(0x0B);
-            if (!(cmos_read(0x0A) & 0x80)) { stable=true; break; }
+    struct RtcSnapshot {
+        uint8_t sec, min, hour, day, month, year, status_b;
+    };
+    static bool read_rtc_snapshot(RtcSnapshot& out) {
+        if (cmos_read(0x0A) & 0x80) return false;
+        out.sec=cmos_read(0x00); out.min=cmos_read(0x02);
+        out.hour=cmos_read(0x04); out.day=cmos_read(0x07);
+        out.month=cmos_read(0x08); out.year=cmos_read(0x09);
+        out.status_b=cmos_read(0x0B);
+        return (cmos_read(0x0A) & 0x80) == 0;
+    }
+    static bool same_rtc_snapshot(const RtcSnapshot& a,const RtcSnapshot& b) {
+        return a.sec==b.sec && a.min==b.min && a.hour==b.hour &&
+               a.day==b.day && a.month==b.month && a.year==b.year &&
+               a.status_b==b.status_b;
+    }
+    static bool leap_year(uint32_t year) {
+        return (year%4U==0U && year%100U!=0U) || year%400U==0U;
+    }
+    static uint8_t days_in_month(uint32_t year,uint8_t month) {
+        static constexpr uint8_t days[12]={31,28,31,30,31,30,31,31,30,31,30,31};
+        if(month<1 || month>12) return 0;
+        return static_cast<uint8_t>(days[month-1]+(month==2 && leap_year(year)?1:0));
+    }
+    static bool valid_rtc_fields(uint8_t sec,uint8_t min,uint8_t hour,
+                                 uint8_t day,uint8_t month,uint16_t year) {
+        return sec<60 && min<60 && hour<24 && month>=1 && month<=12 &&
+               day>=1 && day<=days_in_month(year,month);
+    }
+    static void read_clock(char* time_out,size_t time_cap,
+                           char* date_out,size_t date_cap) {
+        RtcSnapshot first{}, second{};
+        bool stable=false;
+        // Two identical complete snapshots prevent accepting a mixed date/time
+        // if the RTC rolls over between individual CMOS register reads.
+        for(int attempt=0;attempt<16;++attempt) {
+            if(!read_rtc_snapshot(first) || !read_rtc_snapshot(second)) continue;
+            if(same_rtc_snapshot(first,second)) { stable=true; break; }
         }
-        if (!stable) {
-            copy_text(time_out,time_cap,"RTC BUSY");
+        if(!stable) {
+            copy_text(time_out,time_cap,"RTC UNSTABLE");
             copy_text(date_out,date_cap,"DATE UNAVAILABLE");
             return;
         }
-        const bool binary = (status_b & 0x04) != 0;
-        const bool mode24 = (status_b & 0x02) != 0;
-        const bool pm = (hour & 0x80) != 0;
-        hour &= 0x7F;
-        if (!binary) {
+        uint8_t sec=first.sec,min=first.min,hour=first.hour;
+        uint8_t day=first.day,month=first.month,year_byte=first.year;
+        const bool binary=(first.status_b&0x04)!=0;
+        const bool mode24=(first.status_b&0x02)!=0;
+        const bool pm=(hour&0x80)!=0;
+        hour&=0x7F;
+        if(!binary) {
             sec=from_bcd(sec); min=from_bcd(min); hour=from_bcd(hour);
-            day=from_bcd(day); month=from_bcd(month); year=from_bcd(year);
+            day=from_bcd(day); month=from_bcd(month); year_byte=from_bcd(year_byte);
         }
-        if (!mode24) {
-            if (hour == 12) hour = 0;
-            if (pm) hour = static_cast<uint8_t>(hour + 12);
+        if(!mode24) {
+            if(hour==12) hour=0;
+            if(pm) hour=static_cast<uint8_t>(hour+12);
         }
+        uint16_t full_year=static_cast<uint16_t>(2000U+year_byte);
+        if(!valid_rtc_fields(sec,min,hour,day,month,full_year)) {
+            copy_text(time_out,time_cap,"RTC INVALID");
+            copy_text(date_out,date_cap,"DATE INVALID");
+            return;
+        }
+
+        // Convert UTC RTC values to the desktop's default Pakistan Standard
+        // Time (UTC+05:00), including date/month/year boundaries.
+        uint32_t total_minutes=static_cast<uint32_t>(hour)*60U+min+
+            static_cast<uint32_t>(LOCAL_UTC_OFFSET_MINUTES);
+        hour=static_cast<uint8_t>((total_minutes/60U)%24U);
+        min=static_cast<uint8_t>(total_minutes%60U);
+        uint32_t day_carry=total_minutes/(24U*60U);
+        while(day_carry--) {
+            if(++day>days_in_month(full_year,month)) {
+                day=1;
+                if(++month>12) { month=1; ++full_year; }
+            }
+        }
+
         char tmp[9];
-        size_t p=0;
-        tmp[p++]=static_cast<char>('0'+hour/10); tmp[p++]=static_cast<char>('0'+hour%10);
-        tmp[p++]=':'; tmp[p++]=static_cast<char>('0'+min/10); tmp[p++]=static_cast<char>('0'+min%10);
-        tmp[p++]=':'; tmp[p++]=static_cast<char>('0'+sec/10); tmp[p++]=static_cast<char>('0'+sec%10);
-        tmp[p]=0; copy_text(time_out,time_cap,tmp);
+        tmp[0]=static_cast<char>('0'+hour/10); tmp[1]=static_cast<char>('0'+hour%10);
+        tmp[2]=':'; tmp[3]=static_cast<char>('0'+min/10); tmp[4]=static_cast<char>('0'+min%10);
+        tmp[5]=':'; tmp[6]=static_cast<char>('0'+sec/10); tmp[7]=static_cast<char>('0'+sec%10);
+        tmp[8]=0; copy_text(time_out,time_cap,tmp);
         char date[16]; size_t d=0;
-        const uint16_t full_year=static_cast<uint16_t>(2000+year);
         date[d++]=static_cast<char>('0'+full_year/1000);
         date[d++]=static_cast<char>('0'+(full_year/100)%10);
         date[d++]=static_cast<char>('0'+(full_year/10)%10);
         date[d++]=static_cast<char>('0'+full_year%10); date[d++]='-';
         date[d++]=static_cast<char>('0'+month/10); date[d++]=static_cast<char>('0'+month%10); date[d++]='-';
-        date[d++]=static_cast<char>('0'+day/10); date[d++]=static_cast<char>('0'+day%10); date[d]=0;
-        copy_text(date_out,date_cap,date);
+        date[d++]=static_cast<char>('0'+day/10); date[d++]=static_cast<char>('0'+day%10);
+        date[d]=0; copy_text(date_out,date_cap,date);
     }
     static void draw_multiline(const char* value, int x, int y, int max_chars,
                                int max_lines, uint32_t color) {
@@ -1145,19 +1202,41 @@ namespace Desktop {
         draw_raven_mark(10,7);
         Graphics::text(40,14,"UNIVERSEOS",Color::WHITE);
         Graphics::text(sw-115,14,"SYSTEM",Color::MUTED);
-        Graphics::gradient_v(0,sh-62,sw,62,0x101A29,0x080E18);
-        const int dock_w=380, dock_x=(sw-dock_w)/2, dock_y=sh-52;
-        Graphics::gradient_v(dock_x,dock_y,dock_w,40,0x2A3B51,0x111C2B);
-        Graphics::outline(dock_x,dock_y,dock_w,40,0x52627A);
+        Graphics::gradient_v(0,sh-74,sw,74,0x101A29,0x080E18);
+        const int dock_w=470, dock_x=(sw-dock_w)/2, dock_y=sh-66;
+        Graphics::gradient_v(dock_x,dock_y,dock_w,58,0x26384D,0x101A29);
+        Graphics::outline(dock_x,dock_y,dock_w,58,0x52627A);
         Graphics::rect(dock_x+1,dock_y+1,dock_w-2,1,Color::GOLD);
-        const int ix[5]={dock_x+16,dock_x+88,dock_x+160,dock_x+232,dock_x+304};
-        for(int i=0;i<5;++i){Graphics::gradient_v(ix[i],dock_y+4,40,30,0x354A63,0x1A2A3E);Graphics::outline(ix[i],dock_y+4,40,30,0x60728A);}
-        Graphics::rect(ix[0]+8,dock_y+13,24,13,0xD6B36A);Graphics::rect(ix[0]+8,dock_y+10,11,5,0xE6C77E);Graphics::outline(ix[0]+8,dock_y+13,24,13,0xF3D99A);
-        Graphics::text(ix[1]+8,dock_y+12,">_",Color::WHITE,2);
-        Graphics::outline(ix[2]+10,dock_y+8,20,20,0xD8E0EA);Graphics::rect(ix[2]+19,dock_y+11,2,8,Color::GOLD);Graphics::rect(ix[2]+19,dock_y+18,7,2,Color::GOLD);
-        Graphics::rect(ix[3]+11,dock_y+8,19,22,0xE8EAF0);Graphics::rect(ix[3]+11,dock_y+8,4,22,Color::GOLD);for(int k=0;k<3;++k)Graphics::rect(ix[3]+18,dock_y+14+k*5,9,1,0x627187);
-        Graphics::outline(ix[4]+11,dock_y+9,18,18,Color::GOLD);Graphics::rect(ix[4]+17,dock_y+6,6,24,Color::GOLD);Graphics::rect(ix[4]+8,dock_y+15,24,6,Color::GOLD);Graphics::rect(ix[4]+16,dock_y+14,8,8,0x24364B);
-        Graphics::text(ix[0]+15,dock_y+31,"F",Color::GOLD);Graphics::text(ix[1]+15,dock_y+31,"T",Color::WHITE);Graphics::text(ix[2]+15,dock_y+31,"C",Color::WHITE);Graphics::text(ix[3]+15,dock_y+31,"N",Color::WHITE);Graphics::text(ix[4]+15,dock_y+31,"S",Color::GOLD);
+        const int ix[5]={dock_x+12,dock_x+100,dock_x+188,dock_x+276,dock_x+364};
+        for(int i=0;i<5;++i) {
+            Graphics::rect(ix[i],dock_y+4,64,48,0x1A2A3E);
+            Graphics::outline(ix[i],dock_y+4,64,48,0x354A63);
+        }
+        // Files: clean folder silhouette.
+        Graphics::rect(ix[0]+18,dock_y+15,29,19,0xD6B36A);
+        Graphics::rect(ix[0]+18,dock_y+12,13,5,0xE6C77E);
+        Graphics::outline(ix[0]+18,dock_y+15,29,19,0xF3D99A);
+        // Terminal: prompt and cursor.
+        Graphics::text(ix[1]+17,dock_y+17,">_",Color::WHITE,2);
+        // Clock: face, hands and center pin.
+        Graphics::outline(ix[2]+21,dock_y+11,22,22,0xD8E0EA);
+        Graphics::rect(ix[2]+31,dock_y+14,2,9,Color::GOLD);
+        Graphics::rect(ix[2]+31,dock_y+21,8,2,Color::GOLD);
+        Graphics::rect(ix[2]+30,dock_y+20,4,4,Color::GOLD);
+        // Notepad: sheet with three readable lines.
+        Graphics::rect(ix[3]+21,dock_y+10,22,25,0xE8EAF0);
+        Graphics::rect(ix[3]+21,dock_y+10,4,25,Color::GOLD);
+        for(int k=0;k<3;++k) Graphics::rect(ix[3]+29,dock_y+17+k*5,10,1,0x627187);
+        // Settings: simple, balanced control glyph.
+        Graphics::outline(ix[4]+23,dock_y+13,18,18,Color::GOLD);
+        Graphics::rect(ix[4]+30,dock_y+8,5,28,Color::GOLD);
+        Graphics::rect(ix[4]+18,dock_y+19,29,5,Color::GOLD);
+        Graphics::rect(ix[4]+29,dock_y+18,7,7,0x24364B);
+        Graphics::text(ix[0]+13,dock_y+42,"FILES",Color::WHITE);
+        Graphics::text(ix[1]+15,dock_y+42,"TERM",Color::WHITE);
+        Graphics::text(ix[2]+15,dock_y+42,"CLOCK",Color::WHITE);
+        Graphics::text(ix[3]+13,dock_y+42,"NOTES",Color::WHITE);
+        Graphics::text(ix[4]+13,dock_y+42,"SETUP",Color::WHITE);
     }
     static void draw_home() {
         Graphics::text(wx+22,wy+58,"WELCOME TO UNIVERSEOS",Color::GOLD,2);
@@ -1243,7 +1322,7 @@ namespace Desktop {
         Graphics::text(wx+45,wy+190,date,Color::MUTED,2);
         Graphics::text(wx+20,wy+253,"KERNEL UPTIME (SECONDS):",Color::MUTED);
         Graphics::text(wx+220,wy+278,uptime,Color::GOLD);
-        Graphics::text(wx+20,wy+322,"TIME READ FROM CMOS REAL-TIME CLOCK",Color::MUTED);
+        Graphics::text(wx+20,wy+322,"LOCAL TIME - PKT (UTC+05:00)",Color::MUTED);
     }
     static void draw_settings() {
         Graphics::text(wx+20,wy+55,"PERSONALIZE YOUR DESKTOP",Color::GOLD);
@@ -1319,12 +1398,12 @@ namespace Desktop {
         const int mx=Mouse::x,my=Mouse::y;
         const bool pressed=Mouse::left&&!left_was_down;
         left_was_down=Mouse::left;
-        const int dock_x=((int)Graphics::width-380)/2,dock_y=(int)Graphics::height-52;
-        if(pressed&&inside(mx,my,dock_x+12,dock_y+4,48,34)){launch(App::Files);return;}
-        if(pressed&&inside(mx,my,dock_x+84,dock_y+4,48,34)){launch(App::Terminal);return;}
-        if(pressed&&inside(mx,my,dock_x+156,dock_y+4,48,34)){launch(App::Clock);return;}
-        if(pressed&&inside(mx,my,dock_x+228,dock_y+4,48,34)){launch(App::Notepad);return;}
-        if(pressed&&inside(mx,my,dock_x+300,dock_y+4,48,34)){launch(App::Settings);return;}
+        const int dock_x=((int)Graphics::width-470)/2,dock_y=(int)Graphics::height-66;
+        if(pressed&&inside(mx,my,dock_x+12,dock_y+4,64,48)){launch(App::Files);return;}
+        if(pressed&&inside(mx,my,dock_x+100,dock_y+4,64,48)){launch(App::Terminal);return;}
+        if(pressed&&inside(mx,my,dock_x+188,dock_y+4,64,48)){launch(App::Clock);return;}
+        if(pressed&&inside(mx,my,dock_x+276,dock_y+4,64,48)){launch(App::Notepad);return;}
+        if(pressed&&inside(mx,my,dock_x+364,dock_y+4,64,48)){launch(App::Settings);return;}
         if(!window_open){if(!Mouse::left)dragging=false;return;}
         if(pressed) {
             if(inside(mx,my,wx+WW-29,wy+4,24,24)){close_window();return;}
@@ -1354,7 +1433,7 @@ namespace Desktop {
         if(!Mouse::left)dragging=false;
         if(dragging) {
             int oldx=wx,oldy=wy;wx=mx-drag_x;wy=my-drag_y;
-            int maxx=(int)Graphics::width-WW,maxy=(int)Graphics::height-WH-62;
+            int maxx=(int)Graphics::width-WW,maxy=(int)Graphics::height-WH-74;
             if (maxx < 0) maxx = 0;
             if (maxy < 36) maxy = 36;
             if (wx < 0) wx = 0;
