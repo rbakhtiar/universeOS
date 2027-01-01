@@ -132,3 +132,33 @@ For the device information needed to scope a port, see [HARDWARE_PORTING.md](HAR
 - UniverseOS repository: https://github.com/rbakhtiar/universeOS
 
 **Copyright (C) 2027 Rahim Bakhtiar.** UniverseOS is licensed under the GNU General Public License v3.0 only (GPL-3.0-only).
+
+## Documentation
+
+Project policies and contributor information:
+
+- [Contributing guide](CONTRIBUTING.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Security policy](SECURITY.md)
+- [Governance](GOVERNANCE.md)
+- [Development roadmap](ROADMAP.md)
+- [Changelog](CHANGELOG.md)
+
+Technical documentation:
+
+- [Architecture overview](docs/ARCHITECTURE.md)
+- [Boot process](docs/BOOT_PROCESS.md)
+- [Kernel overview](docs/KERNEL.md)
+- [Memory management](docs/MEMORY_MANAGEMENT.md)
+- [Drivers](docs/DRIVERS.md)
+- [Filesystem status and plans](docs/FILESYSTEM.md)
+- [Scheduler status and design](docs/SCHEDULER.md)
+- [Interrupts and exceptions](docs/INTERRUPTS.md)
+- [System calls](docs/SYSCALLS.md)
+- [Building from source](docs/BUILDING.md)
+- [Installation and booting](docs/INSTALLATION.md)
+- [Testing](docs/TESTING.md)
+- [Debugging](docs/DEBUGGING.md)
+- [Hardware support](docs/HARDWARE_SUPPORT.md)
+- [Frequently asked questions](docs/FAQ.md)
+
