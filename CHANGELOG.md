@@ -12,3 +12,6 @@ Notable repository changes are recorded here. This is an early-stage prototype; 
 
 ## Releases
 No versioned release has been declared here yet. Add dated entries when a release is published.
+
+
+- Added initial x86-64 PCI function enumeration and VirtIO block device-ID discovery, with host-side classification tests (`make pci-test`). No disk I/O driver is included yet.
