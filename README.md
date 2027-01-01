@@ -153,6 +153,7 @@ Technical documentation:
 - [Drivers](docs/DRIVERS.md)
 - [Filesystem status and plans](docs/FILESYSTEM.md)
 - [Persistent storage design and test plan](docs/STORAGE_DESIGN.md)
+- [USB support design and test plan](docs/USB_DESIGN.md)
 - [Scheduler status and design](docs/SCHEDULER.md)
 - [Interrupts and exceptions](docs/INTERRUPTS.md)
 - [System calls](docs/SYSCALLS.md)
