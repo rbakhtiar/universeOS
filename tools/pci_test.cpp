@@ -9,7 +9,7 @@ int main() {
     const PCI::Device other{0, 7, 0, 0x1234, 0x1042, 0x01, 0x00, 0x00, 0};
 
     if (!PCI::present(0x12348086U)) ++failures;
-    if (PCI::present(0xFFFF8086U)) ++failures;
+    if (PCI::present(0xFFFFFFFFU)) ++failures;
     if (!PCI::is_virtio_block(modern)) ++failures;
     if (!PCI::is_virtio_block(legacy)) ++failures;
     if (PCI::is_virtio_block(network)) ++failures;
