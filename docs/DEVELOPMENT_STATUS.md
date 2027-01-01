@@ -59,3 +59,5 @@ When changing a status, link the relevant implementation and test. Record the te
 The kernel now contains a PCI configuration-mechanism-1 enumeration stage and reports recognized transitional (0x1001) or modern (0x1042) VirtIO block PCI functions during boot. Host-side classification tests are available through `make pci-test`.
 
 This is not a working VirtIO block driver. BAR mapping, PCI command-register setup, VirtIO capability parsing, feature negotiation, DMA queue setup, request completion, and QEMU disk read/write verification remain unimplemented.
+
+The GitHub Actions workflow now compiles/runs the PCI classification and block-API host tests, attaches a disposable 16 MiB VirtIO block disk to each QEMU smoke-test run, and requires the kernel's VirtIO block discovery serial marker. This configuration has been committed but its workflow result has not yet been observed.
