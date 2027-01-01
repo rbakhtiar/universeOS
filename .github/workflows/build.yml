@@ -68,6 +68,10 @@ jobs:
             -o build/acpi_host_test
           build/acpi_host_test
 
+      - name: Run host-side PCI and storage API tests
+        run: |
+          make pci-test storage-test
+
       - name: Verify kernel and ISO
         run: |
           make verify
@@ -86,6 +90,7 @@ jobs:
           set -e
           required_markers=(
             "UNIVERSEOS: CPU discovery self-test passed"
+            "UNIVERSEOS: VirtIO block PCI function found bus="
             "UNIVERSEOS: ACPI RSDP validated revision="
             "UNIVERSEOS: ACPI root table validated "
             "UNIVERSEOS: MADT parsed LAPIC processors="
@@ -100,6 +105,7 @@ jobs:
             "UNIVERSEOS: desktop apps ready Files Terminal Clock Notepad"
             "UNIVERSEOS_BOOT_OK"
           )
+          truncate -s 16M build/virtio-test.img
           for memory_mb in 128 512 2048; do
             log="build/qemu-serial-${memory_mb}m.log"
             set +e
