@@ -2,7 +2,7 @@
 
 ## Status
 
-**Design stage only.** This document describes the planned implementation. It does not mean UniverseOS currently reads or writes a disk. The Files app and Notepad remain RAM-backed, and the kernel does not yet have a block-device driver.
+**Block API stage.** A checked synchronous block-device interface and host-side test program have been added. No hardware driver is connected yet: UniverseOS still cannot read or write a disk, and Files/Notepad remain RAM-backed. The VirtIO driver, GPT parser, filesystem, and VFS are still planned.
 
 ## Goals
 
@@ -29,7 +29,7 @@ The first persistent-storage milestone should let the kernel safely read and wri
 
 ## Implementation and test sequence
 
-- [ ] Define the block-device API and host-side unit tests for bounds and error handling.
+- [x] Add the checked block-device API and host-side boundary/error tests (`make storage-test`).
 - [ ] Add a VirtIO block driver and test sector reads/writes in QEMU.
 - [ ] Add GPT parsing and malformed-table tests.
 - [ ] Implement and test the first filesystem format.
