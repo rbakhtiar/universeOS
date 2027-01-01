@@ -8,7 +8,7 @@ UniverseOS is a Limine-bootable x86-64 prototype. The current CI pipeline builds
 
 ## Milestone 1 — Persistent storage
 
-- [ ] Define and test a bounded block-device API for capacity, sector size, reads, writes, flushes, and error reporting.
+- [x] Add a checked block-device API for capacity, sector size, bounded reads/writes, flushes, and error reporting; host tests are available via `make storage-test`.
 - [ ] Implement VirtIO block-device discovery and initialization for QEMU.
 - [ ] Implement safe VirtIO request queues, DMA/buffer constraints, completion handling, timeouts, and device-error paths.
 - [ ] Test sector reads and writes against disposable QEMU disk images.
