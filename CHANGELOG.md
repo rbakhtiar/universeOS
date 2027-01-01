@@ -19,3 +19,11 @@ No versioned release has been declared here yet. Add dated entries when a releas
 - Configured CI to attach a disposable VirtIO block disk in QEMU and check PCI discovery.
 
 - Refreshed UniverseOS desktop typography, wallpaper accents, system bar, dock styling and window title bar.
+
+
+## [Unreleased] - 2027-01-01
+
+### Changed
+- Added dedicated lowercase bitmap glyphs and additional punctuation to improve desktop text readability.
+- Updated interface labels to sentence case and enlarged window-title typography.
+- Refined the home screen with a framed welcome panel, accent rails, and separated app rows.
