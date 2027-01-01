@@ -97,12 +97,12 @@ These tests verify that a valid release passes, while a modified ISO, path-trave
 To boot the ISO in a graphical QEMU window while viewing COM1 diagnostics in the terminal:
 
 ```sh
-qemu-system-x86_64 \
-  -machine q35 \
-  -m 512M \
-  -cdrom build/universeOS.iso \
-  -boot d \
-  -serial stdio \
+qemu-system-x86_64 \\
+  -machine q35 \\
+  -m 512M \\
+  -cdrom build/universeOS.iso \\
+  -boot d \\
+  -serial stdio \\
   -monitor none
 ```
 
@@ -130,3 +130,5 @@ For the device information needed to scope a port, see [HARDWARE_PORTING.md](HAR
 
 - Raven Software developer profile: https://github.com/rbakhtiar
 - UniverseOS repository: https://github.com/rbakhtiar/universeOS
+
+**Copyright (C) 2027 Rahim Bakhtiar.** UniverseOS is licensed under the GNU General Public License v3.0 only (GPL-3.0-only).
