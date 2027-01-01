@@ -1360,7 +1360,7 @@ namespace Desktop {
         for(size_t i=0;note_filename[i] && n<sizeof(final_name)-5;++i) {
             char ch=note_filename[i];
             if(ch>='a'&&ch<='z') ch=static_cast<char>(ch-32);
-            if((ch>='A'&&ch<='Z')||(ch>='0'&&ch<='9')||ch=='_'||ch=='-') final_name[n++]=ch;
+            if((ch>='A'&&ch<='Z')||(ch>='0'&&ch<='9')||ch=='_'||ch=='-'||ch=='.') final_name[n++]=ch;
         }
         if(!n) { set_status("USE LETTERS OR NUMBERS"); return; }
         const bool has_txt=n>=4 && final_name[n-4]=='.' && final_name[n-3]=='T' && final_name[n-2]=='X' && final_name[n-1]=='T';
