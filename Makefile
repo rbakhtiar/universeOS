@@ -212,7 +212,11 @@ $(ISO): $(KERNEL) boot/limine.conf
 	@echo "===================================="
 	@echo "ISO: $(ISO)"
 
-pci-test: | $(BUILD)\n\t$(CXX) -std=c++20 -O2 -Wall -Wextra -Werror tools/pci_test.cpp -o $(BUILD)/pci_test\n\t$(BUILD)/pci_test\n\nstorage-test: | $(BUILD)
+pci-test: | $(BUILD)
+	$(CXX) -std=c++20 -O2 -Wall -Wextra -Werror tools/pci_test.cpp -o $(BUILD)/pci_test
+	$(BUILD)/pci_test
+
+storage-test: | $(BUILD)
 	$(CXX) -std=c++20 -O2 -Wall -Wextra -Werror tools/storage_block_test.cpp -o $(BUILD)/storage_block_test
 	$(BUILD)/storage_block_test
 
