@@ -1360,10 +1360,10 @@ namespace Desktop {
         Graphics::rect(wx+20,wy+235,WW-40,34,0x24364B);
         Graphics::outline(wx+20,wy+235,WW-40,34,Color::GOLD);
         Graphics::text(wx+34,wy+248,"CHOOSE WALLPAPER FILE  >",Color::WHITE);
-        Graphics::text(wx+20,wy+282,"DEVICE INFORMATION",Color::MUTED);
-        Graphics::rect(wx+20,wy+299,WW-40,1,0x40516A);
-        Graphics::text(wx+28,wy+309,"UniverseOS  |  x86-64",Color::WHITE);
-        Graphics::text(wx+28,wy+326,"Framebuffer desktop  |  QEMU-ready",Color::MUTED);
+        Graphics::text(wx+20,wy+276,"DEVICE INFORMATION",Color::MUTED);
+        Graphics::rect(wx+20,wy+292,WW-40,1,0x40516A);
+        Graphics::text(wx+28,wy+300,"UniverseOS  |  x86-64",Color::WHITE);
+        Graphics::text(wx+28,wy+315,"Framebuffer desktop  |  QEMU-ready",Color::MUTED);
     }
     static void save_note() {
         copy_text(saved_note,sizeof(saved_note),note_buffer);
