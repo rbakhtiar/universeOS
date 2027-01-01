@@ -110,3 +110,15 @@ x86-64 UniverseOS prototype. The information panel is descriptive; it does not
 yet expose configurable hardware, date/time, networking, or power controls.
 The clock text renderer now uses the same top-to-bottom glyph bit order at
 every text scale to prevent large clock text from being drawn upside down.
+
+
+## Clock and Settings controls (2027-01-01)
+
+The Clock app now uses a dedicated vertically corrected glyph-rendering path
+for its enlarged time and date labels. Settings adds working clock preferences:
+toggle between 24-hour and 12-hour time, and switch the date display between
+YYYY-MM-DD and DD-MM-YYYY. These preferences are runtime settings and reset
+when the system reboots. Settings also retains the three built-in wallpapers
+and the boot-packaged wallpaper picker. Device details remain informational;
+hardware configuration, persistent preference storage, and arbitrary disk
+wallpaper browsing are not implemented.
