@@ -2,7 +2,8 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <limine.h>
-#include "pmm.hpp"\n#include "pci.hpp"
+#include "pmm.hpp"
+#include "pci.hpp"
 #include "arch/x86_64/cpu.hpp"
 #include "arch/x86_64/idt.hpp"
 #include "arch/x86_64/vmm.hpp"
