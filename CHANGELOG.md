@@ -3,6 +3,7 @@
 Notable repository changes are recorded here. This is an early-stage prototype; entries are not production-readiness claims.
 
 ## Unreleased
+- Added the first storage-code milestone: a checked block-device API and host-side boundary/error tests. No hardware driver or persistent filesystem is connected yet.
 - Expanded the roadmap with staged persistent storage, USB, desktop, scheduler, user-mode, interrupt-routing, and SMP milestones.
 - Added a USB architecture and validation plan; USB controller support, HID input, and USB storage remain planned.
 - Clarified implementation and verification status for the newly listed milestones.
