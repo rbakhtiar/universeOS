@@ -100,20 +100,6 @@ static inline void cpu_pause() {
     for (;;) asm volatile("hlt");
 }
 
-static void report_pci_device(const PCI::Device& device) {
-    if (!PCI::is_virtio_block(device))
-        return;
-    Serial::print("UNIVERSEOS: VirtIO block PCI function found bus=");
-    Serial::print_u64(device.bus);
-    Serial::print(" slot=");
-    Serial::print_u64(device.slot);
-    Serial::print(" function=");
-    Serial::print_u64(device.function);
-    Serial::print(" device_id=");
-    Serial::print_u64(device.device_id);
-    Serial::print("\\n");
-}
-
 // ---------------- SERIAL DIAGNOSTICS ----------------
 // COM1 output provides a small, machine-readable boot signal for CI and
 // low-level debugging. Writes are bounded so a missing UART cannot hang boot.
@@ -160,6 +146,20 @@ namespace Serial {
         while (count > 0)
             put(digits[--count]);
     }
+}
+
+static void report_pci_device(const PCI::Device& device) {
+    if (!PCI::is_virtio_block(device))
+        return;
+    Serial::print("UNIVERSEOS: VirtIO block PCI function found bus=");
+    Serial::print_u64(device.bus);
+    Serial::print(" slot=");
+    Serial::print_u64(device.slot);
+    Serial::print(" function=");
+    Serial::print_u64(device.function);
+    Serial::print(" device_id=");
+    Serial::print_u64(device.device_id);
+    Serial::print("\n");
 }
 
 extern "C" [[noreturn]] void interrupt_exception_handler(uint64_t vector, uint64_t error) {
@@ -1555,6 +1555,10 @@ extern "C" void kernel_main() {
     asm volatile("cli" : : : "memory");
     Serial::initialize();
     Serial::print("UNIVERSEOS: kernel entry\n");
+    const uint32_t pci_devices = PCI::enumerate(report_pci_device);
+    Serial::print("UNIVERSEOS: PCI functions discovered=");
+    Serial::print_u64(pci_devices);
+    Serial::print("\\n");
 
     if (!CPU::initialize()) {
         Serial::print("UNIVERSEOS: CPUID discovery unavailable\n");
