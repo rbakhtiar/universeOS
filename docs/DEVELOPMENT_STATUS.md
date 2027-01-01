@@ -1,13 +1,13 @@
 # Development Status
 
-This page separates implementation from verification. A feature being present in source code does not automatically mean it is fully tested or production-ready.
+This page separates implementation from verification. Source code, design documents, emulator tests, and physical-device qualification are different evidence levels.
 
 ## Status definitions
 
 - **Implemented:** code exists in the current repository.
-- **Verified in CI/QEMU:** the automated workflow exercises the feature in its current virtual-machine test.
-- **Partially implemented:** some supporting code exists, but the complete feature is not operational.
-- **Planned:** work is listed for the future; it is not implemented yet.
+- **Verified in CI/QEMU:** automated tests exercise the feature in the recorded virtual-machine configuration.
+- **Partially implemented:** supporting code exists, but the complete feature is not operational.
+- **Planned:** future work; not implemented yet.
 - **Not qualified:** no compatibility claim has been established for physical hardware.
 
 ## Current snapshot
@@ -22,16 +22,24 @@ This page separates implementation from verification. A feature being present in
 | Kernel heap | 16 MiB page-backed allocator implemented | Boot-time self-test; page granularity only |
 | Framebuffer desktop | Implemented | Manual visual testing; not fully covered by CI |
 | PS/2 input | Basic polling implemented | Interactive behaviour needs manual testing |
-| APIC | MADT discovery and MMIO setup partially implemented | I/O APIC inputs remain masked; legacy PIC/PIT is active |
-| Persistent storage | Not implemented | Files and Notepad data are RAM-backed |
-| User-mode processes and isolation | Planned | No user-mode address-space transition |
-| USB and networking | Planned | No complete device/network stack |
+| Window management improvements | Planned | Existing movable windows; advanced focus/resize behaviour needs work |
+| Files and Notepad | RAM-backed prototype | Data does not survive reboot |
+| Persistent block storage | Not implemented | No block-device driver |
+| VirtIO block driver | Planned | First storage driver target for QEMU |
+| GPT partition parsing | Planned | Must include CRC, bounds, and overflow validation |
+| Persistent filesystem and VFS | Planned | Filesystem format not yet implemented |
+| USB controller detection | Planned | No USB host-controller driver |
+| USB HID keyboard/mouse | Planned | Existing input is basic PS/2 polling |
+| USB mass storage | Planned, later stage | Depends on reliable USB host-controller and bulk-transfer support |
+| Clock and Settings improvements | Planned | Clock and settings need further validation and persistence design |
+| APIC interrupt routing/timer | Partially implemented | MADT discovery/MMIO setup; I/O APIC inputs masked, legacy PIC/PIT active |
+| Scheduler and task switching | Planned | No complete general-purpose scheduler |
+| User mode and system calls | Planned | No user-mode transition or stable syscall ABI |
+| SMP and synchronization | Planned | No SMP-safe locking or remote TLB shootdowns |
 | Full ACPI power management | Planned | Not implemented |
 | Physical laptop qualification | Not qualified | Requires testing on each exact target model |
 
 ## Verification levels
-
-Use these labels in release notes and issue reports:
 
 1. **Build checked:** compiler and linker completed successfully.
 2. **Artifact checked:** ELF and ISO structure checks passed.
@@ -43,4 +51,4 @@ A QEMU boot is not proof of physical-device compatibility, security, or producti
 
 ## Updating this page
 
-When changing a status, link the relevant implementation and test. Record the tested commit, QEMU version/configuration, and any limitations. Do not mark a planned feature implemented merely because design documentation exists.
+When changing a status, link the relevant implementation and test. Record the tested commit, QEMU version/configuration, and limitations. A design document or roadmap checkbox alone does not make a feature implemented.
