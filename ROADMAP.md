@@ -1,61 +1,75 @@
 # UniverseOS Roadmap
 
-This roadmap describes intended engineering work. A roadmap item is a goal, not a claim that the feature is already implemented or complete. Priorities may change as the project and target hardware become clearer.
-
-For the current verified implementation and compatibility boundaries, see the [README](README.md).
+This roadmap records intended engineering work. A checked box means the corresponding work has been implemented and verified to the level described in the relevant documentation; a roadmap item is not a claim that a feature already works.
 
 ## Current foundation
 
-The repository currently documents and tests a Limine-bootable x86-64 kernel in QEMU, including CPU discovery, an IDT, physical page-frame allocation, virtual-memory mapping, a page-backed kernel heap, framebuffer desktop, and basic PS/2 input. The CI boot smoke test is not a physical-hardware qualification.
+UniverseOS is a Limine-bootable x86-64 prototype. The current CI pipeline builds the ISO and smoke-boots it in QEMU q35. The kernel has basic CPU discovery, an IDT with fatal diagnostic exception stubs, physical and virtual memory foundations, a page-backed heap, a framebuffer desktop, and basic PS/2 input. Files and notes are currently RAM-backed.
 
-## Near-term priorities
+## Milestone 1 — Persistent storage
 
-- [ ] Improve automated kernel tests and make failures easier to diagnose.
-- [ ] Add regression tests for memory allocation, mapping, and invalid inputs.
-- [ ] Improve desktop application behavior and input handling.
-- [ ] Document kernel architecture, build configuration, and debugging workflow.
-- [ ] Add repeatable release notes and artifact integrity checks.
+- [ ] Define and test a bounded block-device API for capacity, sector size, reads, writes, flushes, and error reporting.
+- [ ] Implement VirtIO block-device discovery and initialization for QEMU.
+- [ ] Implement safe VirtIO request queues, DMA/buffer constraints, completion handling, timeouts, and device-error paths.
+- [ ] Test sector reads and writes against disposable QEMU disk images.
+- [ ] Add a read-only GPT parser with header and entry-array CRC checks, overflow checks, and partition-boundary validation.
+- [ ] Choose and document a small first filesystem format; implement mount, lookup, directory listing, file creation, reading, writing, and safe metadata updates.
+- [ ] Add a VFS interface so applications do not depend on a particular disk format.
+- [ ] Connect the Files app and Notepad to the VFS; show save failures accurately.
+- [ ] Test persistence across guest reboot, full disks, read-only media, interrupted writes, malformed GPT data, and filesystem corruption.
 
-## Kernel and hardware engineering
+**Acceptance test:** create a file in QEMU, write known contents, flush and shut down, reboot using the same disposable disk image, and read back identical contents.
 
-- [ ] Enable and test individual I/O APIC interrupt routes.
-- [ ] Add and validate an APIC timer path.
-- [ ] Introduce safe interrupt handling and synchronization primitives.
-- [ ] Add SMP support, including appropriate locking and TLB shootdowns.
-- [ ] Develop user-mode processes, system calls, and address-space isolation.
-- [ ] Improve heap allocation beyond page-granular allocation.
-- [ ] Define a block-device API and host-side bounds/error tests.
-- [ ] Implement a VirtIO block driver and validate sector I/O in QEMU using disposable disk images.
-- [ ] Add bounds-checked GPT partition discovery.
-- [ ] Implement a documented filesystem format and a VFS interface.
-- [ ] Integrate Files and Notepad only after storage tests pass, including reboot-persistence and corruption tests.
-- [ ] Add USB support and device drivers.
-- [ ] Add network interfaces and networking protocols.
-- [ ] Expand ACPI support and power-management behavior.
+## Milestone 2 — USB support
 
-## Reliability and security
+- [ ] Identify the USB controller type exposed by the target machine (begin with a documented QEMU controller configuration).
+- [ ] Add PCI enumeration and USB host-controller detection.
+- [ ] Implement the selected host-controller driver in stages, with bounded DMA, ownership, timeout, and reset handling.
+- [ ] Enumerate USB devices and parse descriptors safely.
+- [ ] Add USB HID keyboard support and test key events in QEMU.
+- [ ] Add USB HID mouse support and test pointer movement and buttons in QEMU.
+- [ ] Design USB mass-storage support as a later milestone, after the host controller and bulk-transfer paths are reliable.
+- [ ] Test disconnects, malformed descriptors, stalled transfers, and unsupported devices.
 
-- [ ] Define and test kernel security boundaries.
-- [ ] Add systematic fault and negative-path testing.
-- [ ] Review memory safety, privilege transitions, and driver interfaces.
-- [ ] Design secure update and installation mechanisms.
-- [ ] Document threat assumptions and known security limitations.
+USB storage is deliberately later than USB controller detection and HID input. Do not write to real USB media during early driver development.
 
-## Device compatibility
+## Milestone 3 — Desktop and application improvements
 
-- [ ] Select a specific target device or development board.
-- [ ] Document its firmware, CPU, chipset/SoC, memory map, buses, and peripherals.
-- [ ] Identify vendor documentation and driver requirements.
-- [ ] Port and test the boot path and drivers on the selected hardware.
-- [ ] Record results for each exact device model and firmware configuration.
+- [ ] Improve window focus, stacking, dragging, resizing, close/minimize behaviour, and input capture.
+- [ ] Add reliable file operations through the VFS: create, open, rename, copy, move, and delete, with error handling.
+- [ ] Make the Clock app use a validated time source and clearly handle unavailable or invalid time.
+- [ ] Add a Settings app and a documented settings-storage format.
+- [ ] Refine icons, spacing, typography, themes, and consistent application controls.
+- [ ] Add keyboard navigation and accessibility checks.
+- [ ] Add desktop regression tests and repeatable manual interaction tests.
 
-## Desktop and user experience
+Persistent file operations must not be presented as complete until the filesystem and VFS milestones pass their tests.
 
-- [ ] Improve window management and application consistency.
-- [ ] Add persistent user files when storage support is available.
-- [ ] Improve accessibility, keyboard navigation, and settings.
-- [ ] Add clear system diagnostics and crash reporting suitable for a prototype.
+## Milestone 4 — Advanced kernel foundations
 
-## Release readiness
+- [ ] Complete interrupt-controller initialization and safely route individual I/O APIC interrupts.
+- [ ] Implement and test a reliable APIC timer path and end-of-interrupt handling.
+- [ ] Define task and thread structures, saved CPU context, kernel stacks, lifecycle, and scheduler queues.
+- [ ] Implement context switching and timer-driven scheduling; test task switching, priorities, starvation, and failure paths.
+- [ ] Add synchronization primitives suitable for interrupt and multi-CPU contexts.
+- [ ] Implement SMP startup and per-CPU state for the supported QEMU configuration.
+- [ ] Add SMP-safe locking, memory allocator protection, and remote TLB shootdowns.
+- [ ] Define isolated user address spaces and safe privilege transitions.
+- [ ] Implement a documented system-call ABI with argument validation, error handling, and versioning.
+- [ ] Test user/kernel boundaries, invalid pointers, privilege isolation, concurrent execution, and CPU startup failures.
 
-A feature should be marked complete only after implementation, relevant automated tests, and documented manual verification. Physical-device compatibility should be claimed only after testing on the exact device. Production readiness will require substantially more testing, security review, and hardware validation.
+A scheduler is not complete merely because multiple task structures exist. User mode is not complete until code executes at reduced privilege with enforced address-space isolation.
+
+## Reliability, security, and hardware qualification
+
+- [ ] Add negative-path, fuzz, and fault-injection tests for parsers and device drivers.
+- [ ] Review DMA safety, memory ownership, privilege boundaries, and driver interfaces.
+- [ ] Select an exact physical target device only after the QEMU foundations are stable.
+- [ ] Record firmware, CPU, chipset, memory map, buses, and peripheral identifiers for each target.
+- [ ] Test each supported physical device and firmware configuration separately.
+- [ ] Add secure installation and update mechanisms before any production deployment.
+
+## Verification rules
+
+A feature should be marked implemented only when its code exists. Mark it verified only when the relevant automated tests pass and the tested configuration is recorded. QEMU testing does not prove physical-device compatibility. Do not use completion percentages without a defined, measured test basis.
+
