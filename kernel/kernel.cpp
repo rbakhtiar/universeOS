@@ -1332,8 +1332,6 @@ namespace Desktop {
         Graphics::rect(wx+31,wy+128,145,13,0x213B50);
         Graphics::text(wx+38,wy+131,"X86-64 WORKSPACE",0xB9D1DD);
         Graphics::text(wx+22,wy+164,"QUICK LAUNCH",0xAFC0D2);
-        const int card_x[4]={wx+22,wx+264,wx+22,wx+264};
-        const int card_y[4]={wy+181,wy+181,wy+239,wy+239};
         const int card_x[6]={wx+22,wx+186,wx+350,wx+22,wx+186,wx+350};
         const int card_y[6]={wy+181,wy+181,wy+181,wy+239,wy+239,wy+239};
         const char* names[6]={"Files","Terminal","Clock","Notepad","Calendar","System info"};
