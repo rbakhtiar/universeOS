@@ -942,7 +942,9 @@ namespace Desktop {
     enum class App : uint8_t { Home, Files, Terminal, Clock, Notepad, Settings, Calendar, SystemInfo };
     static App active_app = App::Home;
     static int wx = 0, wy = 0;
-    static constexpr int WW = 520, WH = 350;
+    static int WW = 520, WH = 350;
+    static constexpr int NORMAL_WW = 520, NORMAL_WH = 350;
+    static bool minimized = false, fullscreen = false;
     static bool window_open = true, dragging = false;
     static bool left_was_down = false, input_focused = true;
     static int drag_x = 0, drag_y = 0;
@@ -1512,6 +1514,12 @@ namespace Desktop {
         Graphics::rect(wx+1,wy+1,WW-2,1,0x91A8B8);
         Graphics::text_shadow(wx+17,wy+11,app_name(),0xF1F5FA,2);
         // Window controls.
+        Graphics::rect(wx+WW-91,wy+9,20,20,0x344B62);
+        Graphics::outline(wx+WW-91,wy+9,20,20,0x8195A8);
+        Graphics::rect(wx+WW-85,wy+19,8,2,0xEAF1F7);
+        Graphics::rect(wx+WW-61,wy+9,20,20,0x344B62);
+        Graphics::outline(wx+WW-61,wy+9,20,20,0x8195A8);
+        Graphics::outline(wx+WW-56,wy+14,10,10,0xEAF1F7);
         Graphics::rect(wx+WW-31,wy+9,20,20,0x8C4853);
         Graphics::outline(wx+WW-31,wy+9,20,20,0xD78A8D);
         Graphics::rect(wx+WW-25,wy+15,8,2,0xFFF0EF);
@@ -1528,7 +1536,7 @@ namespace Desktop {
         Graphics::rect(wx+16,wy+WH-25,WW-32,1,0x354A60);
         Graphics::text(wx+20,wy+WH-17,status,0xE4C477);
     }
-    static constexpr int WINDOW_SAVE_W=WW+5, WINDOW_SAVE_H=WH+5;
+    static constexpr int WINDOW_SAVE_W=WW+8, WINDOW_SAVE_H=WH+8;
     static uint32_t window_under[WINDOW_SAVE_H][WINDOW_SAVE_W]={};
     static int window_under_x=0,window_under_y=0;
     static bool window_under_valid=false;
@@ -1550,12 +1558,23 @@ namespace Desktop {
     static void render(){draw_background();if(window_open)draw_window_layer();}
     static void launch(App app) {
         const bool was_open=window_open;
-        active_app=app;window_open=true;dragging=false;input_focused=true;
+        active_app=app;window_open=true;minimized=false;dragging=false;input_focused=true;
+        if(fullscreen){WW=NORMAL_WW;WH=NORMAL_WH;fullscreen=false;}
         if(app==App::Files)file_view_open=false;
         set_status("APP OPENED");
         if(was_open)redraw_window_layer();else draw_window_layer();
     }
-    static void close_window(){restore_window_under();window_open=false;dragging=false;set_status("WINDOW CLOSED");}
+    static void close_window(){restore_window_under();window_open=false;minimized=false;dragging=false;fullscreen=false;WW=NORMAL_WW;WH=NORMAL_WH;set_status("WINDOW CLOSED");}
+    static void minimize_window(){restore_window_under();window_open=false;minimized=true;dragging=false;set_status("WINDOW MINIMIZED");}
+    static void toggle_fullscreen(){
+        restore_window_under();
+        if(!fullscreen){WW=(int)Graphics::width;WH=(int)Graphics::height-105;wx=0;wy=40;fullscreen=true;}
+        else {WW=NORMAL_WW;WH=NORMAL_WH;wx=((int)Graphics::width-WW)/2;wy=((int)Graphics::height-WH)/2;if(wy<40)wy=40;fullscreen=false;}
+        if(wx<0)wx=0;if(wy<40)wy=40;
+        if(wx+WW>(int)Graphics::width)wx=(int)Graphics::width-WW;
+        if(wy+WH>(int)Graphics::height-65)wy=(int)Graphics::height-65-WH;
+        window_open=true;minimized=false;draw_window_layer();
+    }
     static void mouse_event() {
         const int mx=Mouse::x,my=Mouse::y;
         const bool pressed=Mouse::left&&!left_was_down;
@@ -1584,7 +1603,9 @@ namespace Desktop {
         if(!window_open){if(!Mouse::left)dragging=false;return;}
         if(pressed) {
             if(inside(mx,my,wx+WW-29,wy+4,24,24)){close_window();return;}
-            if(inside(mx,my,wx,wy,WW,32)){dragging=true;drag_x=mx-wx;drag_y=my-wy;return;}
+            if(inside(mx,my,wx+WW-91,wy+4,24,24)){minimize_window();return;}
+            if(inside(mx,my,wx+WW-61,wy+4,24,24)){toggle_fullscreen();return;}
+            if(inside(mx,my,wx,wy,WW-96,32)){dragging=true;drag_x=mx-wx;drag_y=my-wy;return;}
             if(active_app==App::Files) {
                 if(file_view_open&&inside(mx,my,wx+15,wy+94,WW-30,34)){file_view_open=false;redraw_window_layer();return;}
                 if(!file_view_open)for(size_t i=0;i<7+boot_wallpaper_count;++i)
