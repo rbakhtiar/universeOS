@@ -939,7 +939,7 @@ namespace Cursor {
 // ---------------- DESKTOP ----------------
 
 namespace Desktop {
-    enum class App : uint8_t { Home, Files, Terminal, Clock, Notepad, Settings };
+    enum class App : uint8_t { Home, Files, Terminal, Clock, Notepad, Settings, Calendar, SystemInfo };
     static App active_app = App::Home;
     static int wx = 0, wy = 0;
     static constexpr int WW = 520, WH = 350;
@@ -1245,6 +1245,8 @@ namespace Desktop {
             case App::Clock:return "CLOCK";
             case App::Notepad:return "NOTEPAD";
             case App::Settings:return "Settings";
+            case App::Calendar:return "Calendar";
+            case App::SystemInfo:return "System information";
             default:return "UniverseOS Home";
         }
     }
@@ -1261,20 +1263,9 @@ namespace Desktop {
                 }
             }
         } else {
-            if (wallpaper == 1) Graphics::gradient_v(0,0,sw,sh,0x182747,0x070B18);
-            else if (wallpaper == 2) Graphics::gradient_v(0,0,sw,sh,0x49253D,0x100D1B);
-            else Graphics::gradient_v(0,0,sw,sh,0x0D3440,0x080D1B);
-            const int band_x=sw/10, band_y=sh/7;
-            if(wallpaper==0) {
-                Graphics::gradient_v(band_x,band_y,sw*4/5,sh/3,0x17606A,0x10243B);
-                Graphics::gradient_v(sw/3,sh/3,sw/2,sh/4,0x1B4A58,0x101B32);
-            } else if(wallpaper==1) {
-                Graphics::gradient_v(band_x,band_y,sw*4/5,sh/3,0x293E70,0x101A35);
-                Graphics::gradient_v(sw/4,sh/3,sw*2/3,sh/4,0x26365C,0x10172B);
-            } else {
-                Graphics::gradient_v(band_x,band_y,sw*4/5,sh/3,0x7B3D50,0x2B203D);
-                Graphics::gradient_v(sw/4,sh/3,sw*2/3,sh/4,0x5A344B,0x1B182B);
-            }
+            if (wallpaper == 1) Graphics::gradient_v(0,0,sw,sh,0x172947,0x070B18);
+            else if (wallpaper == 2) Graphics::gradient_v(0,0,sw,sh,0x42263C,0x100D1B);
+            else Graphics::gradient_v(0,0,sw,sh,0x103744,0x080D1B);
         }
         // Fine highlights add depth without expensive per-pixel blending.
         for (int i=0;i<42;++i) {
@@ -1341,23 +1332,25 @@ namespace Desktop {
         Graphics::text(wx+22,wy+164,"QUICK LAUNCH",0xAFC0D2);
         const int card_x[4]={wx+22,wx+264,wx+22,wx+264};
         const int card_y[4]={wy+181,wy+181,wy+239,wy+239};
-        const char* names[4]={"Files","Terminal","Clock","Notepad"};
-        const char* descriptions[4]={
-            "Browse files and themes","Run shell commands",
-            "Time, date and uptime","Write a quick note"
+        const int card_x[6]={wx+22,wx+186,wx+350,wx+22,wx+186,wx+350};
+        const int card_y[6]={wy+181,wy+181,wy+181,wy+239,wy+239,wy+239};
+        const char* names[6]={"Files","Terminal","Clock","Notepad","Calendar","System info"};
+        const char* descriptions[6]={
+            "Browse files and themes","Run shell commands","Time and uptime",
+            "Write a quick note","View today's date","Hardware overview"
         };
-        const char* marks[4]={"F",">_","C","N"};
-        const uint32_t accents[4]={0xE5BF70,0x79B9D7,0x83C9AA,0xB8A2E4};
-        for(int i=0;i<4;++i) {
+        const char* marks[6]={"F",">_","C","N","D","i"};
+        const uint32_t accents[6]={0xE5BF70,0x79B9D7,0x83C9AA,0xB8A2E4,0xE6A878,0x8AB6E8};
+        for(int i=0;i<6;++i) {
             const int x=card_x[i], y=card_y[i];
-            Graphics::gradient_v(x,y,WW/2-34,49,0x263D53,0x17283B);
-            Graphics::outline(x,y,WW/2-34,49,0x526A80);
+            Graphics::gradient_v(x,y,WW/3-28,49,0x263D53,0x17283B);
+            Graphics::outline(x,y,WW/3-28,49,0x526A80);
             Graphics::rect(x+1,y+1,3,47,accents[i]);
-            Graphics::rect(x+12,y+10,29,29,0x344D64);
-            Graphics::outline(x+12,y+10,29,29,accents[i]);
-            Graphics::text(x+20,y+21,marks[i],Color::WHITE,1);
-            Graphics::text(x+51,y+10,names[i],Color::WHITE,2);
-            Graphics::text(x+51,y+31,descriptions[i],0xB7C7D6);
+            Graphics::rect(x+9,y+10,27,29,0x344D64);
+            Graphics::outline(x+9,y+10,27,29,accents[i]);
+            Graphics::text(x+18,y+21,marks[i],Color::WHITE,1);
+            Graphics::text(x+43,y+10,names[i],Color::WHITE,1);
+            Graphics::text(x+43,y+31,descriptions[i],0xB7C7D6);
         }
         Graphics::rect(wx+22,wy+300,WW-44,1,0x40566B);
         Graphics::rect(wx+22,wy+307,6,6,0x83C9AA);
@@ -1465,6 +1458,33 @@ namespace Desktop {
         Graphics::text(wx+WW-112,wy+285,date_day_first?"DD-MM-YYYY":"YYYY-MM-DD",Color::GOLD);
         Graphics::text(wx+20,wy+311,"DEVICE: x86-64  |  FRAMEBUFFER DESKTOP",Color::MUTED);
     }
+    static void draw_calendar() {
+        char time[16], date[20];
+        read_clock(time,sizeof(time),date,sizeof(date),true,false);
+        Graphics::text(wx+22,wy+60,"TODAY",Color::GOLD,2);
+        Graphics::gradient_v(wx+20,wy+91,WW-40,112,0x263D53,0x17283B);
+        Graphics::outline(wx+20,wy+91,WW-40,112,0x526A80);
+        Graphics::text(wx+38,wy+116,date,Color::WHITE,3);
+        Graphics::text(wx+38,wy+163,"DATE FROM SYSTEM REAL-TIME CLOCK",Color::MUTED);
+        Graphics::text(wx+22,wy+232,"CALENDAR",Color::GOLD);
+        Graphics::text(wx+22,wy+260,"A simple date viewer. Full month view",Color::WHITE);
+        Graphics::text(wx+22,wy+278,"will arrive with persistent date services.",Color::MUTED);
+    }
+    static void draw_system_info() {
+        const CPU::Information& cpu = CPU::information();
+        Graphics::text(wx+22,wy+58,"DEVICE SUMMARY",Color::GOLD,2);
+        Graphics::text(wx+22,wy+101,"ARCHITECTURE",Color::MUTED);
+        Graphics::text(wx+210,wy+101,"x86-64",Color::WHITE);
+        Graphics::text(wx+22,wy+137,"CPU VENDOR",Color::MUTED);
+        Graphics::text(wx+210,wy+137,cpu.vendor,Color::WHITE);
+        Graphics::text(wx+22,wy+173,"MEMORY MANAGER",Color::MUTED);
+        Graphics::text(wx+210,wy+173,"ACTIVE",0x83C9AA);
+        Graphics::text(wx+22,wy+209,"GRAPHICS",Color::MUTED);
+        Graphics::text(wx+210,wy+209,"FRAMEBUFFER",Color::WHITE);
+        Graphics::text(wx+22,wy+245,"TIMER",Color::MUTED);
+        Graphics::text(wx+210,wy+245,"100 HZ PIT",Color::WHITE);
+        Graphics::text(wx+22,wy+286,"QEMU-TESTED BASELINE - HARDWARE SUPPORT VARIES",Color::GOLD);
+    }
     static void save_note() {
         copy_text(saved_note,sizeof(saved_note),note_buffer);
         saved_note_length=note_length;
@@ -1501,6 +1521,8 @@ namespace Desktop {
             case App::Clock:draw_clock();break;
             case App::Notepad:draw_notepad();break;
             case App::Settings:draw_settings();break;
+            case App::Calendar:draw_calendar();break;
+            case App::SystemInfo:draw_system_info();break;
             default:draw_home();break;
         }
         Graphics::rect(wx+16,wy+WH-25,WW-32,1,0x354A60);
@@ -1544,6 +1566,21 @@ namespace Desktop {
         if(pressed&&inside(mx,my,dock_x+166,dock_y+3,48,34)){launch(App::Clock);return;}
         if(pressed&&inside(mx,my,dock_x+242,dock_y+3,48,34)){launch(App::Notepad);return;}
         if(pressed&&inside(mx,my,dock_x+318,dock_y+3,48,34)){launch(App::Settings);return;}
+        if(pressed&&window_open&&active_app==App::Home) {
+            const int hx=mx-wx, hy=my-wy;
+            if(hy>=181&&hy<230) {
+                if(hx>=22&&hx<176) launch(App::Files);
+                else if(hx>=186&&hx<340) launch(App::Terminal);
+                else if(hx>=350&&hx<504) launch(App::Clock);
+                return;
+            }
+            if(hy>=239&&hy<288) {
+                if(hx>=22&&hx<176) launch(App::Notepad);
+                else if(hx>=186&&hx<340) launch(App::Calendar);
+                else if(hx>=350&&hx<504) launch(App::SystemInfo);
+                return;
+            }
+        }
         if(!window_open){if(!Mouse::left)dragging=false;return;}
         if(pressed) {
             if(inside(mx,my,wx+WW-29,wy+4,24,24)){close_window();return;}
