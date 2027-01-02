@@ -1326,29 +1326,43 @@ namespace Desktop {
         for(int i=0;i<5;++i) Graphics::text(labels_x[i],dock_y+32,labels[i],i==0||i==4?0xF0D18A:0xEAF1F7);
     }
     static void draw_home() {
-        // Welcome dashboard: a large hero, system status and app launch guide.
-        Graphics::gradient_v(wx+16,wy+48,WW-32,104,0x29465B,0x15283C);
-        Graphics::outline(wx+16,wy+48,WW-32,104,0x637F94);
-        Graphics::rect(wx+17,wy+49,4,102,0xE2BD72);
-        Graphics::text_shadow(wx+31,wy+64,"WELCOME TO UNIVERSEOS",0xF0D18A,2);
-        Graphics::text(wx+31,wy+101,"A new space for your work.",0xE6EDF5,2);
-        Graphics::text(wx+31,wy+130,"Explore your desktop and system tools.",0xB9C9D8);
-        Graphics::text(wx+22,wy+169,"YOUR WORKSPACE",0xA9BBCD);
-        const char* labels[4]={
-            "FILES       Browse files and wallpapers",
-            "TERMINAL    Run built-in shell commands",
-            "CLOCK       View live time and date",
-            "NOTEPAD     Write and save a quick note"
+        // Refined dashboard: compact hero, two-column app cards and a
+        // dedicated system-status strip. Geometry is sized for the 520x350
+        // desktop window and keeps the status footer clear.
+        Graphics::gradient_v(wx+16,wy+48,WW-32,103,0x304D68,0x14263A);
+        Graphics::outline(wx+16,wy+48,WW-32,103,0x718CA2);
+        Graphics::rect(wx+17,wy+49,4,101,0xE6C47D);
+        draw_raven_mark(wx+WW-74,wy+67);
+        Graphics::text(wx+31,wy+63,"YOUR DESKTOP, REIMAGINED",0xE8C982,1);
+        Graphics::text_shadow(wx+31,wy+83,"Welcome to UniverseOS",Color::WHITE,2);
+        Graphics::text(wx+31,wy+111,"A calm space for everyday work.",0xD0DCE7);
+        Graphics::rect(wx+31,wy+128,145,13,0x213B50);
+        Graphics::text(wx+38,wy+131,"X86-64 WORKSPACE",0xB9D1DD);
+        Graphics::text(wx+22,wy+164,"QUICK LAUNCH",0xAFC0D2);
+        const int card_x[4]={wx+22,wx+264,wx+22,wx+264};
+        const int card_y[4]={wy+181,wy+181,wy+239,wy+239};
+        const char* names[4]={"Files","Terminal","Clock","Notepad"};
+        const char* descriptions[4]={
+            "Browse files and themes","Run shell commands",
+            "Time, date and uptime","Write a quick note"
         };
-        const uint32_t accents[4]={0xE0B96D,0x77B9D5,0x80C5A8,0xB9A0E2};
+        const char* marks[4]={"F",">_","C","N"};
+        const uint32_t accents[4]={0xE5BF70,0x79B9D7,0x83C9AA,0xB8A2E4};
         for(int i=0;i<4;++i) {
-            const int cy=wy+185+i*29;
-            Graphics::gradient_v(wx+22,cy,WW-44,25,0x20354A,0x17283B);
-            Graphics::outline(wx+22,cy,WW-44,25,0x3E566D);
-            Graphics::rect(wx+23,cy+1,3,23,accents[i]);
-            Graphics::text(wx+35,cy+9,labels[i],0xE5EDF5);
+            const int x=card_x[i], y=card_y[i];
+            Graphics::gradient_v(x,y,WW/2-34,49,0x263D53,0x17283B);
+            Graphics::outline(x,y,WW/2-34,49,0x526A80);
+            Graphics::rect(x+1,y+1,3,47,accents[i]);
+            Graphics::rect(x+12,y+10,29,29,0x344D64);
+            Graphics::outline(x+12,y+10,29,29,accents[i]);
+            Graphics::text(x+20,y+21,marks[i],Color::WHITE,1);
+            Graphics::text(x+51,y+10,names[i],Color::WHITE,2);
+            Graphics::text(x+51,y+31,descriptions[i],0xB7C7D6);
         }
-        Graphics::text(wx+22,wy+309,"TIP: OPEN SETTINGS TO PERSONALIZE YOUR DESKTOP",0xE1C27D);
+        Graphics::rect(wx+22,wy+300,WW-44,1,0x40566B);
+        Graphics::rect(wx+22,wy+307,6,6,0x83C9AA);
+        Graphics::text(wx+35,wy+307,"SYSTEM READY",0xC9D9E4);
+        Graphics::text(wx+WW-190,wy+307,"PERSONALIZE IN SETTINGS",0xE4C477);
     }
     static const char* file_content(int index) {
         if(index==0) return "UNIVERSEOS\nX86-64 KERNEL PROTOTYPE\nBOOTED THROUGH LIMINE.\n";
