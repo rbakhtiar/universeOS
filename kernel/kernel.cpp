@@ -1536,19 +1536,23 @@ namespace Desktop {
         Graphics::rect(wx+16,wy+WH-25,WW-32,1,0x354A60);
         Graphics::text(wx+20,wy+WH-17,status,0xE4C477);
     }
-    static constexpr int WINDOW_SAVE_W=WW+8, WINDOW_SAVE_H=WH+8;
+    static constexpr int WINDOW_SAVE_W=2056, WINDOW_SAVE_H=1208;
+    static int window_save_w=0,window_save_h=0;
     static uint32_t window_under[WINDOW_SAVE_H][WINDOW_SAVE_W]={};
     static int window_under_x=0,window_under_y=0;
     static bool window_under_valid=false;
     static void restore_window_under() {
         if(!window_under_valid)return;
-        for(int r=0;r<WINDOW_SAVE_H;++r)for(int c=0;c<WINDOW_SAVE_W;++c)
+        for(int r=0;r<window_save_h;++r)for(int c=0;c<window_save_w;++c)
             Graphics::pixel(window_under_x+c,window_under_y+r,window_under[r][c]);
         window_under_valid=false;
     }
     static void capture_window_under() {
         window_under_x=wx;window_under_y=wy;
-        for(int r=0;r<WINDOW_SAVE_H;++r)for(int c=0;c<WINDOW_SAVE_W;++c)
+        window_save_w=WW+8;window_save_h=WH+8;
+        if(window_save_w>WINDOW_SAVE_W)window_save_w=WINDOW_SAVE_W;
+        if(window_save_h>WINDOW_SAVE_H)window_save_h=WINDOW_SAVE_H;
+        for(int r=0;r<window_save_h;++r)for(int c=0;c<window_save_w;++c)
             window_under[r][c]=Graphics::read_pixel(wx+c,wy+r);
         window_under_valid=true;
     }
