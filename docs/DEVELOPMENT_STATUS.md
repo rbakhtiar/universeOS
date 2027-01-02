@@ -22,16 +22,18 @@ This page separates implementation from verification. Source code, design docume
 | Kernel heap | 16 MiB page-backed allocator implemented | Boot-time self-test; page granularity only |
 | Framebuffer desktop | Implemented | Manual visual testing; not fully covered by CI |
 | PS/2 input | Basic polling implemented | Interactive behaviour needs manual testing |
-| Window management improvements | Planned | Existing movable windows; advanced focus/resize behaviour needs work |
 | Files and Notepad | RAM-backed prototype | Data does not survive reboot |
-| Persistent block storage | Not implemented | No block-device driver |
-| VirtIO block driver | Planned | First storage driver target for QEMU |
+| Packaged wallpapers | Boot-time Limine modules; P3 decoding | Files packaged in ISO, not arbitrary disk browsing |
+| Persistent block storage | Not implemented | No working block-device driver |
+| PCI enumeration | Implemented | PCI configuration mechanism #1 discovery; host-side classification tests |
+| VirtIO block discovery | Implemented | QEMU CI observes the discovery serial marker; discovery is not block I/O |
+| VirtIO block driver | Planned | BAR setup, capabilities, queues, DMA and requests remain unimplemented |
 | GPT partition parsing | Planned | Must include CRC, bounds, and overflow validation |
 | Persistent filesystem and VFS | Planned | Filesystem format not yet implemented |
 | USB controller detection | Planned | No USB host-controller driver |
 | USB HID keyboard/mouse | Planned | Existing input is basic PS/2 polling |
 | USB mass storage | Planned, later stage | Depends on reliable USB host-controller and bulk-transfer support |
-| Clock and Settings improvements | Planned | Clock and settings need further validation and persistence design |
+| Clock and Settings | Basic runtime controls implemented | Preferences reset on reboot; no persistent settings store |
 | APIC interrupt routing/timer | Partially implemented | MADT discovery/MMIO setup; I/O APIC inputs masked, legacy PIC/PIT active |
 | Scheduler and task switching | Planned | No complete general-purpose scheduler |
 | User mode and system calls | Planned | No user-mode transition or stable syscall ABI |
@@ -49,15 +51,18 @@ This page separates implementation from verification. Source code, design docume
 
 A QEMU boot is not proof of physical-device compatibility, security, or production readiness.
 
+## Latest CI evidence
+
+The GitHub Actions workflow run **#393** on 2027-01-02 completed successfully for commit `85c0695a9bb61f04f250323d0b90f584be8a33fb`. The workflow builds and verifies the kernel/ISO, runs its configured host-side tests, and performs QEMU boot smoke tests. See the [workflow run](https://github.com/rbakhtiar/universeOS/actions/runs/53257737902).
+
+A passing workflow verifies only the checks that workflow actually performs. It does not qualify physical hardware, validate interactive desktop behaviour, or establish production readiness.
+
+## PCI and VirtIO discovery
+
+The kernel contains PCI configuration-mechanism-1 enumeration and reports recognized transitional (0x1001) or modern (0x1042) VirtIO block PCI functions during boot. Host-side classification tests are available through `make pci-test`.
+
+This is not a working VirtIO block driver. BAR mapping, PCI command-register setup, VirtIO capability parsing, feature negotiation, DMA queue setup, request completion, and QEMU disk read/write verification remain unimplemented. The CI workflow attaches a disposable 16 MiB VirtIO block disk and requires the kernel's discovery serial marker; this demonstrates device discovery only, not disk access.
+
 ## Updating this page
 
 When changing a status, link the relevant implementation and test. Record the tested commit, QEMU version/configuration, and limitations. A design document or roadmap checkbox alone does not make a feature implemented.
-
-
-## PCI and VirtIO discovery update
-
-The kernel now contains a PCI configuration-mechanism-1 enumeration stage and reports recognized transitional (0x1001) or modern (0x1042) VirtIO block PCI functions during boot. Host-side classification tests are available through `make pci-test`.
-
-This is not a working VirtIO block driver. BAR mapping, PCI command-register setup, VirtIO capability parsing, feature negotiation, DMA queue setup, request completion, and QEMU disk read/write verification remain unimplemented.
-
-The GitHub Actions workflow now compiles/runs the PCI classification and block-API host tests, attaches a disposable 16 MiB VirtIO block disk to each QEMU smoke-test run, and requires the kernel's VirtIO block discovery serial marker. This configuration has been committed but its workflow result has not yet been observed.
